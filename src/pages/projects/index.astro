@@ -1,0 +1,448 @@
+---
+import { getCollection } from 'astro:content';
+import ProjectCard from '../../components/ProjectCard.astro';
+import { SITE } from '../../config/site';
+import { profile } from '../../data/profile';
+import { getVisibleProjects } from '../../lib/content';
+import {
+  PROJECT_TYPE_LABELS,
+  type ProjectType,
+} from '../../lib/projects';
+import { absoluteUrl, withBase } from '../../lib/url';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const allProjects = await getCollection('projects');
+const projects = getVisibleProjects(allProjects, import.meta.env.DEV);
+const typeOrder: ProjectType[] = [
+  'product',
+  'open-source',
+  'experiment',
+  'client',
+];
+const typeCounts = typeOrder.map((type) => ({
+  type,
+  label: PROJECT_TYPE_LABELS[type],
+  count: projects.filter((project) => project.data.type === type).length,
+}));
+const siteUrl = Astro.site ?? new URL('https://your-username.github.io');
+const collectionSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: '项目作品集',
+  description: `${profile.name}的产品、开源项目与实验作品集。`,
+  url: absoluteUrl('/projects/', siteUrl),
+  isPartOf: {
+    '@type': 'WebSite',
+    name: SITE.name,
+    url: absoluteUrl('/', siteUrl),
+  },
+};
+---
+
+<BaseLayout
+  title="项目作品集"
+  description={`浏览${profile.name}的产品、开源项目与实验作品，了解每个项目从问题、方案到结果的完整过程。`}
+  structuredData={collectionSchema}
+  bodyClass="projects-page"
+>
+  <section class="projects-hero container">
+    <div class="projects-hero__copy">
+      <p class="eyebrow">PROJECTS / SELECTED WORKS</p>
+      <h1>作品<span class="highlight">实验室</span>。</h1>
+      <p>
+        把想法做成可以使用的产品，也把过程写成可复用的经验。
+        这里收录正在构建、已经上线与归档的实验作品。
+      </p>
+    </div>
+    <div class="projects-hero__panel">
+      <div class="projects-hero__number">{String(projects.length).padStart(2, '0')}</div>
+      <div>
+        <strong>个公开作品</strong>
+        <span>产品 · 开源 · 实验</span>
+      </div>
+      <div class="projects-hero__shape" aria-hidden="true">
+        <i></i><i></i><i></i>
+      </div>
+    </div>
+  </section>
+
+  <section class="projects-body container">
+    <div class="project-toolbar">
+      <div class="project-filters" role="group" aria-label="按项目类型筛选">
+        <button
+          class="filter-button is-active"
+          type="button"
+          data-filter="all"
+          aria-pressed="true"
+        >
+          全部 <span>{projects.length}</span>
+        </button>
+        {
+          typeCounts
+            .filter((item) => item.count > 0)
+            .map((item) => (
+              <button
+                class="filter-button"
+                type="button"
+                data-filter={item.type}
+                aria-pressed="false"
+              >
+                {item.label} <span>{item.count}</span>
+              </button>
+            ))
+        }
+      </div>
+      <p class="project-toolbar__status" data-filter-status aria-live="polite">
+        显示全部 {projects.length} 个作品
+      </p>
+    </div>
+
+    {
+      projects.length > 0 ? (
+        <div class="project-grid" data-project-grid>
+          {projects.map((project) => (
+            <div class="project-grid__item" data-project-type={project.data.type}>
+              <ProjectCard project={project} />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div class="empty-state">
+          <p class="eyebrow">WORKS</p>
+          <h2>还没有公开作品</h2>
+          <p>在作品目录新增一个 MDX 文件并推送到 GitHub，它会自动出现在这里。</p>
+          <a class="button button--ghost" href={withBase('/')}>返回首页</a>
+        </div>
+      )
+    }
+  </section>
+
+  <section class="project-cta container">
+    <div>
+      <p class="eyebrow">LET'S BUILD SOMETHING</p>
+      <h2>有一个想法，<br />一起把它做出来。</h2>
+    </div>
+    <div class="project-cta__body">
+      <p>
+        我持续关注本地优先应用、开发者工具与产品工程方向。
+        如果你有合适的项目或合作想法，欢迎来信聊聊。
+      </p>
+      <div class="project-cta__actions">
+        <a class="button button--lime" href={`mailto:${profile.email}`}>
+          发邮件聊聊 <span class="button__arrow" aria-hidden="true">↗</span>
+        </a>
+        <a class="button button--light" href={withBase('/about/')}>了解我</a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  const toolbar = document.querySelector<HTMLElement>('.project-toolbar');
+  const grid = document.querySelector<HTMLElement>('[data-project-grid]');
+  const status = toolbar?.querySelector<HTMLElement>('[data-filter-status]');
+
+  if (toolbar && grid && status) {
+    const buttons = Array.from(
+      toolbar.querySelectorAll<HTMLButtonElement>('[data-filter]'),
+    );
+    const items = Array.from(
+      grid.querySelectorAll<HTMLElement>('[data-project-type]'),
+    );
+    const labels: Record<string, string> = {
+      all: '全部',
+      product: '产品',
+      'open-source': '开源项目',
+      experiment: '实验项目',
+      client: '合作项目',
+    };
+
+    const applyFilter = (filter: string) => {
+      let visibleCount = 0;
+
+      items.forEach((item) => {
+        const matches = filter === 'all' || item.dataset.projectType === filter;
+        item.hidden = !matches;
+
+        if (matches) {
+          visibleCount += 1;
+        }
+      });
+
+      buttons.forEach((button) => {
+        const active = button.dataset.filter === filter;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+
+      status.textContent =
+        filter === 'all'
+          ? `显示全部 ${visibleCount} 个作品`
+          : `${labels[filter] ?? '当前分类'}：${visibleCount} 个作品`;
+    };
+
+    buttons.forEach((button) => {
+      button.addEventListener('click', () => {
+        applyFilter(button.dataset.filter ?? 'all');
+      });
+    });
+  }
+</script>
+
+<style>
+  .projects-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.55fr);
+    gap: clamp(2rem, 5vw, 4.5rem);
+    align-items: end;
+    padding-top: clamp(2.8rem, 6vw, 5rem);
+    padding-bottom: clamp(2.6rem, 5vw, 4rem);
+  }
+
+  .projects-hero h1 {
+    margin: 0 0 1.1rem;
+    font-family: var(--font-display);
+    font-size: clamp(3rem, 7vw, 5.9rem);
+    font-weight: 900;
+    letter-spacing: -0.07em;
+    line-height: 1;
+  }
+
+  .highlight {
+    display: inline-block;
+    padding: 0 0.12em 0.04em 0.07em;
+    border-radius: 0.08em;
+    background: var(--color-lime);
+    line-height: 0.96;
+  }
+
+  .projects-hero__copy > p:last-child {
+    max-width: 42rem;
+    margin: 0;
+    color: var(--color-muted);
+    font-size: clamp(0.96rem, 1.5vw, 1.08rem);
+    line-height: 1.9;
+  }
+
+  .projects-hero__panel {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.9rem;
+    align-items: center;
+    min-height: 9rem;
+    padding: 1.4rem;
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    background: var(--color-blue);
+    color: #ffffff;
+    box-shadow: var(--shadow-blue);
+  }
+
+  .projects-hero__number {
+    font-family: var(--font-display);
+    font-size: 4.2rem;
+    font-weight: 900;
+    letter-spacing: -0.08em;
+    line-height: 1;
+  }
+
+  .projects-hero__panel strong {
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: 0.86rem;
+  }
+
+  .projects-hero__panel span {
+    color: #dce4ff;
+    font-size: 0.68rem;
+  }
+
+  .projects-hero__shape {
+    position: absolute;
+    right: -1.5rem;
+    bottom: -1.5rem;
+    width: 7rem;
+    height: 7rem;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 50%;
+  }
+
+  .projects-hero__shape i {
+    position: absolute;
+    border-radius: 50%;
+  }
+
+  .projects-hero__shape i:nth-child(1) {
+    top: -1rem;
+    left: -1.8rem;
+    width: 2.2rem;
+    height: 2.2rem;
+    background: var(--color-lime);
+  }
+
+  .projects-hero__shape i:nth-child(2) {
+    right: 2.2rem;
+    bottom: 1.2rem;
+    width: 1rem;
+    height: 1rem;
+    background: var(--color-coral);
+  }
+
+  .project-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.6rem;
+    padding-bottom: 1.2rem;
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .project-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .filter-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    min-height: 2.45rem;
+    padding: 0.55rem 0.9rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.62);
+    color: var(--color-muted);
+    font-size: 0.75rem;
+    font-weight: 750;
+    transition:
+      border-color var(--transition-fast),
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .filter-button span {
+    color: var(--color-muted-light);
+    font-family: var(--font-mono);
+    font-size: 0.61rem;
+  }
+
+  .filter-button:hover {
+    border-color: var(--color-ink);
+    color: var(--color-ink);
+  }
+
+  .filter-button.is-active {
+    border-color: var(--color-ink);
+    background: var(--color-ink);
+    color: #ffffff;
+  }
+
+  .filter-button.is-active span {
+    color: var(--color-lime);
+  }
+
+  .project-toolbar__status {
+    margin: 0;
+    color: var(--color-muted);
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    font-weight: 650;
+    letter-spacing: 0.03em;
+  }
+
+  .project-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.15rem;
+  }
+
+  .project-grid__item {
+    min-width: 0;
+    animation: card-enter 340ms var(--ease-out) both;
+  }
+
+  @keyframes card-enter {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .project-cta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr);
+    gap: clamp(2rem, 6vw, 5rem);
+    align-items: center;
+    margin-top: var(--section-space);
+    padding: clamp(2rem, 5vw, 3.3rem);
+    border-radius: var(--radius-xl);
+    background: var(--color-ink);
+    color: #ffffff;
+  }
+
+  .project-cta .eyebrow {
+    color: var(--color-lime);
+  }
+
+  .project-cta h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(2.1rem, 4.4vw, 3.4rem);
+    font-weight: 900;
+    letter-spacing: -0.055em;
+    line-height: 1.08;
+  }
+
+  .project-cta__body p {
+    margin: 0 0 1.2rem;
+    color: #b7bece;
+    font-size: 0.86rem;
+    line-height: 1.85;
+  }
+
+  .project-cta__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+  }
+
+  @media (max-width: 980px) {
+    .projects-hero {
+      grid-template-columns: 1fr;
+    }
+
+    .projects-hero__panel {
+      max-width: 23rem;
+    }
+
+    .project-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 720px) {
+    .project-grid,
+    .project-cta {
+      grid-template-columns: 1fr;
+    }
+
+    .project-toolbar {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .project-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

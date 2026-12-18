@@ -1,0 +1,182 @@
+---
+import { NAV_ITEMS, SITE } from '../config/site';
+import { profile } from '../data/profile';
+import { withBase } from '../lib/url';
+
+const year = new Date().getFullYear();
+const footerLinks = [
+  ...NAV_ITEMS,
+  { label: '搜索', href: '/search/' },
+  { label: 'RSS', href: '/rss.xml' },
+];
+---
+
+<footer class="site-footer">
+  <div class="container footer-grid">
+    <div class="footer-intro">
+      <a class="footer-brand" href={withBase('/')}>
+        {SITE.name}<span>.</span>
+      </a>
+      <p>{profile.shortBio}</p>
+      <div class="footer-status">
+        <span aria-hidden="true"></span>
+        {profile.availability}
+      </div>
+    </div>
+
+    <div class="footer-column">
+      <h2>浏览</h2>
+      <ul>
+        {
+          footerLinks.map((item) => (
+            <li>
+              <a href={withBase(item.href)}>{item.label}</a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+
+    <div class="footer-column">
+      <h2>找到我</h2>
+      <ul>
+        {
+          profile.socials.map((social) => (
+            <li>
+              <a
+                href={social.url}
+                target={social.url.startsWith('http') ? '_blank' : undefined}
+                rel={social.url.startsWith('http') ? 'noopener noreferrer' : undefined}
+              >
+                {social.label}
+                {social.url.startsWith('http') && <span aria-hidden="true"> ↗</span>}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </div>
+
+  <div class="container footer-bottom">
+    <p>© {year} {profile.name} · 保持好奇，持续创造。</p>
+    <p class="footer-note">Built with Astro · Hosted on GitHub Pages</p>
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    margin-top: var(--section-space);
+    padding: 3.5rem 0 1.5rem;
+    border-top: 1px solid var(--color-line);
+    background: rgba(246, 245, 240, 0.65);
+  }
+
+  .footer-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(140px, 0.45fr) minmax(140px, 0.45fr);
+    gap: clamp(2rem, 6vw, 5rem);
+    padding-bottom: 3rem;
+  }
+
+  .footer-brand {
+    display: inline-block;
+    font-family: var(--font-display);
+    font-size: 2.2rem;
+    font-weight: 900;
+    letter-spacing: -0.065em;
+    line-height: 1;
+  }
+
+  .footer-brand span {
+    color: var(--color-blue);
+  }
+
+  .footer-intro p {
+    max-width: 34rem;
+    margin: 1.15rem 0 1.25rem;
+    color: var(--color-muted);
+    font-size: 0.86rem;
+    line-height: 1.85;
+  }
+
+  .footer-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    color: var(--color-muted);
+    font-size: 0.74rem;
+    font-weight: 650;
+  }
+
+  .footer-status span {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: #24a76d;
+    box-shadow: 0 0 0 4px rgba(36, 167, 109, 0.12);
+  }
+
+  .footer-column h2 {
+    margin: 0 0 1rem;
+    font-family: var(--font-mono);
+    font-size: 0.67rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .footer-column ul {
+    display: grid;
+    gap: 0.65rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .footer-column a {
+    color: var(--color-muted);
+    font-size: 0.82rem;
+    font-weight: 650;
+    transition: color var(--transition-fast);
+  }
+
+  .footer-column a:hover {
+    color: var(--color-blue);
+  }
+
+  .footer-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-top: 1.35rem;
+    border-top: 1px solid var(--color-line);
+    color: var(--color-muted);
+    font-size: 0.68rem;
+  }
+
+  .footer-bottom p {
+    margin: 0;
+  }
+
+  .footer-note {
+    font-family: var(--font-mono);
+    letter-spacing: 0.03em;
+  }
+
+  @media (max-width: 760px) {
+    .footer-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .footer-intro {
+      grid-column: 1 / -1;
+    }
+
+    .footer-bottom {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+  }
+</style>

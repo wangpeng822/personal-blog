@@ -1,0 +1,207 @@
+---
+import type { GetStaticPaths } from 'astro';
+import { getCollection, type CollectionEntry } from 'astro:content';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import PostRow from '../../components/PostRow.astro';
+import { profile } from '../../data/profile';
+import {
+  getAllTags,
+  getPostsByTag,
+  type TagSummary,
+} from '../../lib/content';
+import { withBase } from '../../lib/url';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+export const getStaticPaths = (async () => {
+  const allPosts = await getCollection('posts');
+  const includeDrafts = import.meta.env.DEV;
+  const tags = getAllTags(allPosts, includeDrafts);
+
+  return tags.map((tag) => ({
+    params: { tag: tag.slug },
+    props: {
+      tag,
+      posts: getPostsByTag(allPosts, tag.slug, includeDrafts),
+      allTags: tags,
+    },
+  }));
+}) satisfies GetStaticPaths;
+
+interface Props {
+  tag: TagSummary;
+  posts: CollectionEntry<'posts'>[];
+  allTags: TagSummary[];
+}
+
+const { tag, posts, allTags } = Astro.props;
+const relatedTags = allTags.filter((item) => item.slug !== tag.slug).slice(0, 10);
+---
+
+<BaseLayout
+  title={`${tag.name} 主题文章`}
+  description={`浏览${profile.name}个人博客中关于 ${tag.name} 的 ${tag.count} 篇技术文章与思考。`}
+  bodyClass="tag-page"
+>
+  <section class="tag-hero container">
+    <Breadcrumbs
+      items={[
+        { label: '首页', href: withBase('/') },
+        { label: '文章', href: withBase('/blog/') },
+        { label: '主题标签', href: withBase('/tags/') },
+        { label: tag.name },
+      ]}
+    />
+    <p class="eyebrow">TOPIC / 主题文章</p>
+    <h1><span aria-hidden="true">#</span>{tag.name}</h1>
+    <p class="tag-hero__lead">
+      这里收录了关于「{tag.name}」的全部已发布文章，共 {tag.count} 篇。
+    </p>
+  </section>
+
+  <section class="tag-body container">
+    <div class="tag-main">
+      <div class="tag-main__heading">
+        <h2>全部文章</h2>
+        <span>{tag.count} 篇</span>
+      </div>
+      <div class="post-list">
+        {
+          posts.map((post, index) => (
+            <PostRow post={post} index={index} />
+          ))
+        }
+      </div>
+    </div>
+
+    <aside class="tag-side">
+      <div class="tag-side__card">
+        <p class="eyebrow">OTHER TOPICS</p>
+        <h2>换个主题看看</h2>
+        <ul class="tag-list">
+          {
+            relatedTags.map((item) => (
+              <li>
+                <a class="tag-pill" href={withBase(`/tags/${item.slug}/`)}>
+                  {item.name} · {item.count}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+        <a class="text-link" href={withBase('/tags/')}>查看全部主题 →</a>
+      </div>
+      <div class="tag-side__actions">
+        <a class="button button--primary button--small" href={withBase('/blog/')}>
+          <span aria-hidden="true">←</span> 全部文章
+        </a>
+        <a class="button button--ghost button--small" href={withBase('/search/')}>
+          搜索文章
+        </a>
+      </div>
+    </aside>
+  </section>
+</BaseLayout>
+
+<style>
+  .tag-hero {
+    padding-top: clamp(2rem, 5vw, 3.5rem);
+    padding-bottom: clamp(2.3rem, 5vw, 3.7rem);
+  }
+
+  .tag-hero h1 {
+    margin: 0 0 0.95rem;
+    font-family: var(--font-display);
+    font-size: clamp(3rem, 7vw, 5.6rem);
+    font-weight: 900;
+    letter-spacing: -0.065em;
+    line-height: 1;
+  }
+
+  .tag-hero h1 span {
+    margin-right: 0.06em;
+    color: var(--color-blue);
+  }
+
+  .tag-hero__lead {
+    max-width: 38rem;
+    margin: 0;
+    color: var(--color-muted);
+    font-size: 0.98rem;
+    line-height: 1.85;
+  }
+
+  .tag-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(250px, 300px);
+    gap: clamp(2rem, 5vw, 4rem);
+    align-items: start;
+  }
+
+  .tag-main__heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 0.8rem;
+  }
+
+  .tag-main__heading h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 900;
+    letter-spacing: -0.035em;
+  }
+
+  .tag-main__heading span {
+    color: var(--color-muted);
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    font-weight: 700;
+  }
+
+  .post-list {
+    border-top: 1px solid var(--color-line);
+  }
+
+  .tag-side {
+    position: sticky;
+    top: calc(var(--header-height) + 1.25rem);
+    display: grid;
+    gap: 1rem;
+  }
+
+  .tag-side__card {
+    padding: 1.35rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: rgba(255, 255, 255, 0.68);
+  }
+
+  .tag-side__card h2 {
+    margin: 0 0 1rem;
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    font-weight: 900;
+    letter-spacing: -0.035em;
+  }
+
+  .tag-side__card .tag-list {
+    margin-bottom: 1.1rem;
+  }
+
+  .tag-side__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+  }
+
+  @media (max-width: 860px) {
+    .tag-body {
+      grid-template-columns: 1fr;
+    }
+
+    .tag-side {
+      position: static;
+    }
+  }
+</style>

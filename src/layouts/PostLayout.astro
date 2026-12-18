@@ -1,0 +1,623 @@
+---
+import { render, type CollectionEntry } from 'astro:content';
+import Breadcrumbs from '../components/Breadcrumbs.astro';
+import PostArtwork from '../components/PostArtwork.astro';
+import TableOfContents from '../components/TableOfContents.astro';
+import { SITE } from '../config/site';
+import { profile } from '../data/profile';
+import { getReadingTime } from '../lib/content';
+import { formatDate, slugify, toDateString } from '../lib/text';
+import { absoluteUrl, withBase } from '../lib/url';
+import BaseLayout from './BaseLayout.astro';
+
+interface Props {
+  post: CollectionEntry<'posts'>;
+  newer?: CollectionEntry<'posts'>;
+  older?: CollectionEntry<'posts'>;
+}
+
+const { post, newer, older } = Astro.props;
+const { Content, headings } = await render(post);
+const { data } = post;
+const readingTime = getReadingTime(post);
+const articlePath = `/blog/${post.id}/`;
+const postHref = withBase(articlePath);
+const siteUrl = Astro.site ?? new URL('https://your-username.github.io');
+const canonicalUrl = new URL(postHref, siteUrl).toString();
+const defaultOgImage = absoluteUrl(SITE.defaultOgImage, siteUrl);
+const coverImage = data.cover ? absoluteUrl(data.cover.src, siteUrl) : defaultOgImage;
+const modifiedDate = data.updatedDate ?? data.pubDate;
+const tocHeadings = headings.filter(
+  (heading) => heading.depth === 2 || heading.depth === 3,
+);
+
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@type': 'BlogPosting',
+  headline: data.title,
+  description: data.description,
+  datePublished: data.pubDate.toISOString(),
+  dateModified: modifiedDate.toISOString(),
+  inLanguage: SITE.language,
+  keywords: data.tags.join(', '),
+  image: [coverImage],
+  mainEntityOfPage: {
+    '@type': 'WebPage',
+    '@id': canonicalUrl,
+  },
+  author: {
+    '@type': 'Person',
+    name: profile.name,
+    url: new URL(withBase('/about/'), siteUrl).toString(),
+  },
+  publisher: {
+    '@type': 'Person',
+    name: profile.name,
+    url: absoluteUrl('/', siteUrl),
+  },
+};
+---
+
+<BaseLayout
+  title={data.title}
+  description={data.description}
+  type="article"
+  publishedTime={data.pubDate}
+  modifiedTime={data.updatedDate}
+  articleTags={data.tags}
+  image={data.cover ? absoluteUrl(data.cover.src, siteUrl) : undefined}
+  imageAlt={`${data.title} 文章封面`}
+  structuredData={structuredData}
+  bodyClass="post-page"
+>
+  <article class="post-shell" data-pagefind-body>
+    <meta data-pagefind-meta="date" content={toDateString(data.pubDate)} />
+    <meta data-pagefind-meta="tags" content={data.tags.join(', ')} />
+
+    <header class="post-header container">
+      <Breadcrumbs
+        items={[
+          { label: '首页', href: withBase('/') },
+          { label: '文章', href: withBase('/blog/') },
+          { label: data.title },
+        ]}
+      />
+
+      <div class="post-header__top">
+        <p class="eyebrow">ARTICLE / {readingTime} MIN READ</p>
+        <div class="post-header__badges">
+          {data.draft && <span class="draft-badge">草稿预览</span>}
+          {data.featured && <span class="featured-badge">编辑精选</span>}
+        </div>
+      </div>
+
+      <h1 data-pagefind-meta="title">{data.title}</h1>
+      <p class="post-header__description">{data.description}</p>
+
+      <div class="post-meta">
+        <div class="post-meta__item">
+          <span>发布</span>
+          <time datetime={toDateString(data.pubDate)}>
+            {formatDate(data.pubDate)}
+          </time>
+        </div>
+        {
+          data.updatedDate && (
+            <div class="post-meta__item">
+              <span>更新</span>
+              <time datetime={toDateString(data.updatedDate)}>
+                {formatDate(data.updatedDate)}
+              </time>
+            </div>
+          )
+        }
+        <div class="post-meta__item">
+          <span>阅读</span>
+          <strong>{readingTime} 分钟</strong>
+        </div>
+      </div>
+
+      <ul class="tag-list post-header__tags" aria-label="文章标签">
+        {
+          data.tags.map((tag) => (
+            <li>
+              <a class="tag-pill tag-pill--blue" href={withBase(`/tags/${slugify(tag)}/`)}>
+                {tag}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+
+      <div class="post-cover">
+        <PostArtwork slug={post.id} cover={data.cover} title={data.title} />
+      </div>
+    </header>
+
+    <div
+      class:list={[
+        'post-layout container',
+        { 'post-layout--no-toc': tocHeadings.length === 0 },
+      ]}
+    >
+      <TableOfContents headings={headings} />
+
+      <div class="post-content">
+        <div class="prose" data-prose>
+          <Content />
+        </div>
+
+        <footer class="post-footer">
+          <div class="post-footer__author">
+            <div class="author-mark" aria-hidden="true">{profile.initials}</div>
+            <div>
+              <p>写于 {profile.location}</p>
+              <h2>{profile.name} · {profile.role}</h2>
+              <span>持续记录技术实践、项目复盘与独立开发。</span>
+            </div>
+            <a class="button button--ghost button--small" href={withBase('/about/')}>
+              关于我 <span class="button__arrow" aria-hidden="true">↗</span>
+            </a>
+          </div>
+
+          {
+            (older || newer) && (
+              <nav class="post-nav" aria-label="相邻文章">
+                {older && (
+                  <a class="post-nav__link" href={withBase(`/blog/${older.id}/`)} rel="prev">
+                    <span>← 上一篇 · 更早</span>
+                    <strong>{older.data.title}</strong>
+                  </a>
+                )}
+                {newer && (
+                  <a class="post-nav__link post-nav__link--next" href={withBase(`/blog/${newer.id}/`)} rel="next">
+                    <span>下一篇 · 更新 →</span>
+                    <strong>{newer.data.title}</strong>
+                  </a>
+                )}
+              </nav>
+            )
+          }
+
+          <div class="post-footer__bottom">
+            <a class="text-link" href={withBase('/blog/')}>← 返回全部文章</a>
+            <a class="text-link text-link--blue" href={withBase('/rss.xml')}>通过 RSS 订阅</a>
+          </div>
+        </footer>
+      </div>
+    </div>
+  </article>
+</BaseLayout>
+
+<script>
+  const article = document.querySelector<HTMLElement>('.post-shell');
+  const prose = article?.querySelector<HTMLElement>('[data-prose]');
+
+  if (article && prose) {
+    prose.querySelectorAll<HTMLHeadingElement>('h2[id], h3[id], h4[id]').forEach((heading) => {
+      if (heading.querySelector('.heading-anchor')) {
+        return;
+      }
+
+      const anchor = document.createElement('a');
+      anchor.className = 'heading-anchor';
+      anchor.href = `#${heading.id}`;
+      anchor.setAttribute('aria-label', '链接到这一节');
+      anchor.textContent = '#';
+      heading.append(anchor);
+    });
+
+    prose.querySelectorAll<HTMLTableElement>('table').forEach((table) => {
+      if (table.parentElement?.classList.contains('table-scroll')) {
+        return;
+      }
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'table-scroll';
+      wrapper.tabIndex = 0;
+      wrapper.setAttribute('role', 'region');
+      wrapper.setAttribute('aria-label', '可横向滚动的表格');
+      table.before(wrapper);
+      wrapper.append(table);
+    });
+
+    const copyText = async (text: string) => {
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return;
+        } catch {
+          // Fall through to the legacy path when clipboard permission is denied.
+        }
+      }
+
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.append(textarea);
+      textarea.select();
+      const copied = document.execCommand('copy');
+      textarea.remove();
+
+      if (!copied) {
+        throw new Error('Copy command was rejected');
+      }
+    };
+
+    prose.querySelectorAll<HTMLPreElement>('pre').forEach((pre) => {
+      if (pre.parentElement?.classList.contains('code-block')) {
+        return;
+      }
+
+      const language =
+        pre.dataset.language ||
+        pre.querySelector('code')?.className.match(/language-([\w-]+)/)?.[1] ||
+        'code';
+      const block = document.createElement('div');
+      block.className = 'code-block';
+      const bar = document.createElement('div');
+      bar.className = 'code-block__bar';
+      const label = document.createElement('span');
+      label.textContent = language;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'copy-code';
+      button.textContent = '复制代码';
+      button.setAttribute('aria-label', `复制 ${language} 代码`);
+      bar.append(label, button);
+      pre.before(block);
+      block.append(bar, pre);
+
+      let resetTimer = 0;
+      button.addEventListener('click', async () => {
+        const code = pre.querySelector('code')?.innerText ?? pre.innerText;
+        window.clearTimeout(resetTimer);
+
+        try {
+          await copyText(code);
+          button.dataset.state = 'success';
+          button.textContent = '已复制 ✓';
+          button.setAttribute('aria-label', '代码已复制');
+        } catch {
+          button.dataset.state = 'error';
+          button.textContent = '复制失败';
+          button.setAttribute('aria-label', '复制失败，请手动选择代码');
+        }
+
+        resetTimer = window.setTimeout(() => {
+          delete button.dataset.state;
+          button.textContent = '复制代码';
+          button.setAttribute('aria-label', `复制 ${language} 代码`);
+        }, 2200);
+      });
+    });
+  }
+
+  const articleHeadings = Array.from(
+    prose?.querySelectorAll<HTMLHeadingElement>('h2[id], h3[id]') ?? [],
+  );
+  const tocLinks = Array.from(
+    document.querySelectorAll<HTMLAnchorElement>('[data-toc-link]'),
+  );
+
+  if (articleHeadings.length > 0 && tocLinks.length > 0) {
+    let frameRequested = false;
+
+    const updateToc = () => {
+      frameRequested = false;
+      let activeId = articleHeadings[0]?.id ?? '';
+
+      for (const heading of articleHeadings) {
+        if (heading.getBoundingClientRect().top <= 150) {
+          activeId = heading.id;
+        } else {
+          break;
+        }
+      }
+
+      tocLinks.forEach((link) => {
+        const isActive = link.getAttribute('href') === `#${activeId}`;
+        link.classList.toggle('is-active', isActive);
+
+        if (isActive) {
+          link.setAttribute('aria-current', 'location');
+        } else {
+          link.removeAttribute('aria-current');
+        }
+      });
+    };
+
+    const requestTocUpdate = () => {
+      if (!frameRequested) {
+        frameRequested = true;
+        window.requestAnimationFrame(updateToc);
+      }
+    };
+
+    updateToc();
+    window.addEventListener('scroll', requestTocUpdate, { passive: true });
+    window.addEventListener('resize', requestTocUpdate);
+  }
+</script>
+
+<style>
+  .post-header {
+    padding-top: clamp(2rem, 5vw, 3.5rem);
+    padding-bottom: clamp(2.2rem, 5vw, 3.4rem);
+  }
+
+  .post-header__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .post-header__top .eyebrow {
+    margin: 0;
+  }
+
+  .featured-badge {
+    padding: 0.32rem 0.7rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-lime);
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+  }
+
+  .post-header__badges {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.45rem;
+  }
+
+  .draft-badge {
+    padding: 0.32rem 0.7rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-coral);
+    color: #ffffff;
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+  }
+
+  .post-header h1 {
+    max-width: 57rem;
+    margin: 0 0 1.2rem;
+    font-family: var(--font-display);
+    font-size: clamp(2.65rem, 6.4vw, 5.35rem);
+    font-weight: 900;
+    letter-spacing: -0.062em;
+    line-height: 1.03;
+  }
+
+  .post-header__description {
+    max-width: 45rem;
+    margin: 0 0 1.55rem;
+    color: var(--color-muted);
+    font-size: clamp(1rem, 1.7vw, 1.16rem);
+    line-height: 1.82;
+  }
+
+  .post-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 2rem;
+    margin-bottom: 1.35rem;
+    padding: 1rem 0;
+    border-top: 1px solid var(--color-line);
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .post-meta__item {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+    font-size: 0.75rem;
+  }
+
+  .post-meta__item span {
+    color: var(--color-muted-light);
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    font-weight: 750;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .post-meta__item time,
+  .post-meta__item strong {
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+  }
+
+  .post-header__tags {
+    margin-bottom: 2rem;
+  }
+
+  .post-cover {
+    height: clamp(13rem, 27vw, 21rem);
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-soft);
+  }
+
+  .post-cover :global(.post-artwork) {
+    min-height: 100%;
+  }
+
+  .post-layout {
+    display: grid;
+    grid-template-columns: 13.75rem minmax(0, 780px);
+    gap: clamp(2.5rem, 5vw, 4.75rem);
+    justify-content: center;
+    align-items: start;
+    padding-top: 1.2rem;
+  }
+
+  .post-layout--no-toc {
+    grid-template-columns: minmax(0, 780px);
+  }
+
+  .post-content {
+    min-width: 0;
+  }
+
+  .post-footer {
+    margin-top: clamp(3rem, 6vw, 4.75rem);
+    padding-top: 2rem;
+    border-top: 1px solid var(--color-line);
+  }
+
+  .post-footer__author {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 1rem;
+    align-items: center;
+    padding: 1.25rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: rgba(255, 255, 255, 0.7);
+  }
+
+  .author-mark {
+    display: grid;
+    width: 3.6rem;
+    height: 3.6rem;
+    place-items: center;
+    border-radius: 1rem;
+    background: linear-gradient(135deg, var(--color-blue), #6c88ff);
+    color: #ffffff;
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 900;
+    letter-spacing: -0.04em;
+  }
+
+  .post-footer__author p {
+    margin: 0 0 0.2rem;
+    color: var(--color-blue);
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .post-footer__author h2 {
+    margin: 0 0 0.25rem;
+    font-family: var(--font-display);
+    font-size: 1.08rem;
+    font-weight: 850;
+    letter-spacing: -0.025em;
+  }
+
+  .post-footer__author span {
+    color: var(--color-muted);
+    font-size: 0.76rem;
+    line-height: 1.6;
+  }
+
+  .post-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin-top: 1.2rem;
+  }
+
+  .post-nav__link {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 1.1rem 1.15rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    background: rgba(255, 255, 255, 0.5);
+    transition:
+      border-color var(--transition-fast),
+      background-color var(--transition-fast),
+      transform var(--transition-fast);
+  }
+
+  .post-nav__link:hover {
+    border-color: var(--color-blue);
+    background: #ffffff;
+    transform: translateY(-2px);
+  }
+
+  .post-nav__link--next {
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  .post-nav__link span {
+    color: var(--color-blue);
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+  }
+
+  .post-nav__link strong {
+    font-size: 0.86rem;
+    line-height: 1.55;
+  }
+
+  .post-footer__bottom {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 1.4rem;
+  }
+
+  @media (max-width: 980px) {
+    .post-layout {
+      grid-template-columns: minmax(0, 780px);
+    }
+  }
+
+  @media (max-width: 660px) {
+    .post-header h1 {
+      font-size: clamp(2.35rem, 11vw, 3.3rem);
+    }
+
+    .post-cover {
+      border-radius: var(--radius-lg);
+    }
+
+    .post-footer__author {
+      grid-template-columns: auto 1fr;
+    }
+
+    .post-footer__author .button {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+
+    .post-nav {
+      grid-template-columns: 1fr;
+    }
+
+    .post-nav__link--next {
+      align-items: flex-start;
+      text-align: left;
+    }
+
+    .post-footer__bottom {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+  }
+</style>

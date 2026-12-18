@@ -1,0 +1,56 @@
+---
+import '../../styles/global.css';
+import '../../styles/admin.css';
+import { BASE_PATH, withBase } from '../../lib/url';
+
+const contentSecurityPolicy = import.meta.env.PROD
+  ? [
+      "default-src 'self'",
+      "connect-src 'self' https://api.github.com",
+      "img-src 'self' data: blob:",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "font-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+    ].join('; ')
+  : null;
+---
+
+<!doctype html>
+<html lang="zh-CN" data-base={BASE_PATH}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#101114" />
+    <meta name="robots" content="noindex, nofollow" />
+    {contentSecurityPolicy && (
+      <meta
+        http-equiv="Content-Security-Policy"
+        content={contentSecurityPolicy}
+      />
+    )}
+    <title>内容工作台 · 个人博客</title>
+    <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
+  </head>
+  <body class="admin-body">
+    <a class="skip-link" href="#admin-app">跳到后台主体</a>
+    <div id="admin-app" data-base={BASE_PATH}>
+      <div class="adm-login-panel" aria-live="polite">
+        <p class="adm-kicker">LOADING STUDIO…</p>
+      </div>
+    </div>
+    <noscript>
+      <div class="adm-login-panel">
+        <p>内容工作台需要启用 JavaScript 才能连接 GitHub 并管理内容。</p>
+      </div>
+    </noscript>
+    <script>
+      import { startAdmin } from '../../admin/client';
+
+      startAdmin();
+    </script>
+  </body>
+</html>

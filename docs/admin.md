@@ -1,0 +1,152 @@
+# 内容工作台使用与安全说明
+
+内容工作台地址是站点根路径下的 `/admin/`。部署在项目子路径时，地址会自动带上仓库前缀，例如 `https://wangpeng822.github.io/personal-blog/admin/`。
+
+它是一张纯静态页面，不需要数据库、后端服务或自建登录系统。页面直接调用 GitHub REST API 读取并提交内容，现有 GitHub Actions 会在提交后自动执行校验、构建和 GitHub Pages 部署。
+
+## 首次启用
+
+1. 在 GitHub 创建仓库，并把当前项目的完整代码推送到 `main`（或其他要管理的分支）。
+2. 进入仓库 **Settings → Pages**，把 **Source** 设为 **GitHub Actions**。
+3. 等待 `Deploy to GitHub Pages` 工作流成功，确认站点和 `/admin/` 可以打开。
+4. 在 GitHub 创建 Fine-grained personal access token，连接后台。
+
+后台默认仓库为 `wangpeng822/personal-blog`，分支为 `main`。实际仓库名或分支不同时，在解锁页直接修改即可。
+
+## 创建最小权限令牌
+
+打开 GitHub 的 **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**，或者直接访问：
+
+<https://github.com/settings/personal-access-tokens/new>
+
+推荐配置：
+
+| 项目 | 设置 |
+| --- | --- |
+| Token name | 例如 `personal-blog-admin` |
+| Expiration | 选择较短有效期，例如 30 或 90 天 |
+| Resource owner | 你的 GitHub 账号 |
+| Repository access | **Only select repositories**，只选择本博客仓库 |
+| Repository permissions | **Contents: Read and write** |
+| Metadata | GitHub 会自动附带 **Read-only** |
+| Account permissions | 不授予任何权限 |
+
+不需要 `Actions` 权限：后台保存后只推送内容提交，由仓库已有的 `push` 工作流负责部署；后台只读取 Actions 页面链接供你查看进度，不调用 Actions API。
+
+## 安全模型
+
+- **令牌只保存在页面 JavaScript 内存中。** 不写入 `localStorage`、`sessionStorage`、Cookie、网址或日志。
+- 输入令牌时它自然短暂存在于 `type="password"` 的输入框；提交瞬间输入框会被清空。连接成功后，页面 DOM 中不保留令牌。
+- 刷新、关闭页面或点击“退出”后，内存中的令牌立即丢失，必须重新输入。
+- 后台只向 `https://api.github.com` 发送携带令牌的请求。生产页面还通过 CSP 限制连接目标和脚本来源。
+- GitHub 令牌只允许访问一个仓库，并且只授予 `Contents: Read and write`。即使令牌泄露，影响范围也不包含其他仓库。
+- 页面使用 `textContent` / DOM API 显示所有仓库内容，不把文章标题、正文或项目字段作为 HTML 注入后台。
+- 后台页面设置 `noindex, nofollow`，并在 `robots.txt` 中禁止抓取，同时不进入 sitemap。这只能减少搜索引擎收录，**不是访问控制**；真正的保护来自 GitHub 令牌。
+- 如果页面被第三方站点嵌入 iframe，工作台会拒绝显示登录界面，防止令牌输入区域被点击劫持。
+- 推荐使用短有效期令牌；不再使用时在 GitHub 中立即撤销，并定期轮换。
+
+不要使用经典 personal access token（`ghp_...`）或拥有多个仓库、额外权限的令牌。后台只接受 Fine-grained token。
+
+### 为什么不用 GitHub OAuth
+
+纯静态 GitHub Pages 无法安全保存 OAuth Client Secret，也无法在浏览器端完成需要服务端交换 `code` 的 OAuth 流程。为了继续保持零服务器和免费部署，本方案使用细粒度、单仓库、可随时撤销的内存令牌。代价是每次打开后台需要粘贴一次令牌。
+
+## 可以管理什么
+
+### 个人资料与关于页
+
+“个人资料”页统一编辑：
+
+- 姓名、英文名、姓名缩写、身份、所在地、时区、状态、邮箱
+- 首页与关于页的简介
+- 技能、近况卡片、经历时间线、社交链接
+- 关于页标题与 Markdown/MDX 正文
+- 个人头像上传
+
+个人资料数据位于 `src/data/profile.json`。原来的 `src/data/profile.ts` 现在只负责类型定义与导出，不再存放具体资料。保存后，首页、关于页、页脚、SEO、结构化数据和默认分享图数据源会统一更新。
+
+### 文章
+
+“文章”页可以新建、编辑、搜索、筛选和删除 `src/content/posts/` 下的 `.md` / `.mdx` 文件：
+
+- 标题、摘要、发布日期、更新日期、标签
+- 精选与草稿状态
+- 自定义封面路径与上传新封面
+- Markdown / MDX 正文
+
+新文章默认是草稿，使用 `.mdx` 文件名。slug 只允许小写英文字母、数字与连字符。已有文章在后台不能修改 slug 或文件名，避免已经公开的链接失效。
+
+### 开源与项目
+
+“开源与项目”页可以管理 `src/content/projects/` 下的项目：
+
+- 名称、简介、类型、年份、角色、状态、排序、强调色
+- 技术栈、项目亮点、正文
+- `internal` / `external` 链接模式
+- 主链接、演示地址、源码仓库、相关文章
+- 精选、草稿与封面
+
+当链接模式为 `external` 时，必须填写主链接。所有项目链接必须是完整的 `http://` 或 `https://` 地址，`javascript:` 等协议会被拒绝。
+
+### 图片
+
+- 支持 PNG、JPEG、WebP、AVIF、GIF，单张不超过 5 MB。
+- 类型通过文件魔数判断，不只相信扩展名或 MIME；SVG 和伪装成图片的 HTML/脚本文件会被拒绝。
+- 上传文件会自动加时间戳与随机前缀，不会覆盖同名图片。
+- 头像写入 `public/images/profile/`。
+- 文章封面写入 `src/assets/posts/`，项目中保存相对路径 `../../assets/posts/...`。
+- 项目封面写入 `src/assets/projects/`，项目中保存相对路径 `../../assets/projects/...`。
+- 清空封面、删除文章或项目时不会自动删除旧图片，以免误删其他内容复用的资源；无用图片可以在 GitHub 中手动清理。
+
+## 保存、冲突与回滚
+
+每次点击保存，后台只产生一个 Git commit。例如修改资料、修改关于页并上传新头像时，这三处变化会同时提交；其中任何一步失败，分支引用都不会更新。
+
+提交流程：
+
+1. 重新读取远程分支的最新 commit、tree 和文件 SHA。
+2. 校验每个要修改或删除的路径是否在当前白名单内。
+3. 对比目标文件在加载时的 blob SHA 与远程当前 SHA。
+4. 只要目标文件已被其他人或另一个页面修改，就中止并提示刷新，不静默覆盖。
+5. 创建文件 blob、新 tree、新 commit。
+6. 以 `force: false` 更新分支引用，只接受快进更新。
+7. 等待 GitHub Actions 完成校验与部署。
+
+允许写入的路径只有：
+
+- `src/data/profile.json`
+- `src/content/about/about.mdx`
+- `src/content/posts/<slug>.md` / `.mdx`
+- `src/content/projects/<slug>.md` / `.mdx`
+- `src/assets/posts/<安全文件名>.*`
+- `src/assets/projects/<安全文件名>.*`
+- `public/images/profile/<安全文件名>.*`
+
+后台不能修改 `.github/workflows/`、`package.json`、脚本或其他源码。
+
+如果主分支启用了“必须通过 Pull Request”或禁止直接推送的分支保护规则，GitHub 会拒绝后台的引用更新（常见为 403 或 422）。当前后台采用“直接向所选分支提交”的简单模式；需要保留强制 PR 流程时，应在仓库规则中允许自己的 Fine-grained token / 账号直接推送，或继续使用本地 Git + PR 流程。
+
+### 回滚
+
+- 每次后台保存都会生成一个独立 commit，可在通知中的“查看本次提交”链接查看差异。
+- 在 GitHub 上对某次提交点击 **Revert**，会创建一个恢复提交；Actions 完成后线上恢复。
+- 删除操作会先弹出二次确认，但不会把文件复制到后台；误删主要依靠 Git 历史恢复。
+
+## 首次部署与本地预览的边界
+
+后台读取的是 GitHub 仓库中的最新内容，不是你电脑上尚未提交的文件。因此：
+
+1. 先通过本地 Git 把包含 `/admin/` 和 `src/data/profile.json` 的完整代码推送到 GitHub。
+2. 等 GitHub Pages 部署完成。
+3. 再打开线上 `/admin/` 连接仓库并管理内容。
+
+如果仓库缺少 `src/data/profile.json` 或 `src/content/about/about.mdx`，后台会拒绝连接并提示先推送当前版本的完整代码。
+
+生产构建才会注入 CSP；本地 `npm run dev` 为了支持 Astro/Vite 热更新不会注入生产 CSP。最终安全策略请以 `npm run build` / `npm run preview` 或 GitHub Pages 上的页面为准。
+
+## 不包含的功能
+
+- 多人账号、角色权限、审批流或操作审计数据库
+- 在线修改站点源码、主题、部署工作流
+- 富文本所见即所得编辑器（正文使用 Markdown / MDX 文本框）
+- GitHub Pages 当前无法自定义任意 HTTP 响应头，因此 CSP 通过页面 `<meta http-equiv="Content-Security-Policy">` 注入；iframe 防护由页面脚本完成

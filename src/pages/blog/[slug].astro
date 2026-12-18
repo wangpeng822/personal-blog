@@ -1,0 +1,34 @@
+---
+import type { GetStaticPaths } from 'astro';
+import { getCollection, type CollectionEntry } from 'astro:content';
+import { getAdjacentPosts, getVisiblePosts } from '../../lib/content';
+import PostLayout from '../../layouts/PostLayout.astro';
+
+export const getStaticPaths = (async () => {
+  const allPosts = await getCollection('posts');
+  const includeDrafts = import.meta.env.DEV;
+  const publishedPosts = getVisiblePosts(allPosts, includeDrafts);
+
+  return publishedPosts.map((post) => {
+    const adjacent = getAdjacentPosts(publishedPosts, post.id, includeDrafts);
+    return {
+      params: { slug: post.id },
+      props: {
+        post,
+        newer: adjacent.newer,
+        older: adjacent.older,
+      },
+    };
+  });
+}) satisfies GetStaticPaths;
+
+interface Props {
+  post: CollectionEntry<'posts'>;
+  newer?: CollectionEntry<'posts'>;
+  older?: CollectionEntry<'posts'>;
+}
+
+const { post, newer, older } = Astro.props;
+---
+
+<PostLayout post={post} newer={newer} older={older} />

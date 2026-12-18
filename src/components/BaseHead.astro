@@ -1,0 +1,94 @@
+---
+import { SITE } from '../config/site';
+import { absoluteUrl, withBase } from '../lib/url';
+
+interface Props {
+  title: string;
+  description?: string;
+  image?: string;
+  imageAlt?: string;
+  type?: 'website' | 'article';
+  publishedTime?: Date;
+  modifiedTime?: Date;
+  noindex?: boolean;
+  articleTags?: string[];
+  structuredData?: Record<string, unknown> | Record<string, unknown>[];
+}
+
+const {
+  title,
+  description = SITE.description,
+  image = SITE.defaultOgImage,
+  imageAlt = `${SITE.name}的个人博客`,
+  type = 'website',
+  publishedTime,
+  modifiedTime,
+  noindex = false,
+  articleTags = [],
+  structuredData,
+} = Astro.props;
+
+const fullTitle = title === SITE.title ? title : `${title} · ${SITE.name}`;
+const siteUrl = Astro.site ?? new URL('https://your-username.github.io');
+const isNotFoundPage = Astro.url.pathname.replace(/\/+$/, '').endsWith('/404');
+const canonicalUrl = isNotFoundPage
+  ? undefined
+  : new URL(Astro.url.pathname, siteUrl).toString();
+const ogImage = /^https?:\/\//i.test(image)
+  ? image
+  : absoluteUrl(image, siteUrl);
+const rssUrl = absoluteUrl('/rss.xml', siteUrl);
+const structuredItems = structuredData
+  ? Array.isArray(structuredData)
+    ? structuredData
+    : [structuredData]
+  : [];
+const safeStructuredData = structuredItems.map((item) =>
+  JSON.stringify(item).replace(/</g, '\\u003c'),
+);
+---
+
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="generator" content={Astro.generator} />
+<meta name="theme-color" content={SITE.themeColor} />
+
+<title>{fullTitle}</title>
+<meta name="description" content={description} />
+{noindex && <meta name="robots" content="noindex, nofollow" />}
+{canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
+<link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
+<link rel="sitemap" href={withBase('/sitemap-index.xml')} />
+<link
+  rel="alternate"
+  type="application/rss+xml"
+  title={`${SITE.name} · RSS`}
+  href={rssUrl}
+/>
+
+<meta property="og:type" content={type} />
+<meta property="og:locale" content={SITE.locale} />
+<meta property="og:site_name" content={SITE.name} />
+<meta property="og:title" content={fullTitle} />
+<meta property="og:description" content={description} />
+{canonicalUrl && <meta property="og:url" content={canonicalUrl} />}
+<meta property="og:image" content={ogImage} />
+<meta property="og:image:alt" content={imageAlt} />
+
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content={fullTitle} />
+<meta name="twitter:description" content={description} />
+<meta name="twitter:image" content={ogImage} />
+<meta name="twitter:image:alt" content={imageAlt} />
+
+{type === 'article' && publishedTime && (
+  <meta property="article:published_time" content={publishedTime.toISOString()} />
+)}
+{type === 'article' && modifiedTime && (
+  <meta property="article:modified_time" content={modifiedTime.toISOString()} />
+)}
+{articleTags.map((tag) => <meta property="article:tag" content={tag} />)}
+
+{safeStructuredData.map((json) => (
+  <script type="application/ld+json" set:html={json} />
+))}

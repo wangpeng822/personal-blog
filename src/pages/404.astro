@@ -1,0 +1,123 @@
+---
+import { withBase } from '../lib/url';
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="页面走丢了"
+  description="你访问的页面不存在或已经移动。"
+  noindex={true}
+  bodyClass="not-found-page"
+>
+  <section class="not-found container--narrow">
+    <div class="not-found__art" aria-hidden="true">
+      <span class="not-found__ring"></span>
+      <span class="not-found__dot not-found__dot--lime"></span>
+      <span class="not-found__dot not-found__dot--coral"></span>
+      <strong>404</strong>
+    </div>
+    <p class="eyebrow">PAGE NOT FOUND</p>
+    <h1>这一页走丢了。</h1>
+    <p class="not-found__lead">
+      你访问的地址可能已经移动、被删除，或者从未存在。
+      可以回到首页，或者继续浏览文章与作品。
+    </p>
+    <div class="not-found__actions">
+      <a class="button button--primary" href={withBase('/')}>
+        <span aria-hidden="true">←</span> 返回首页
+      </a>
+      <a class="button button--ghost" href={withBase('/blog/')}>浏览文章</a>
+      <a class="button button--ghost" href={withBase('/search/')}>搜索内容</a>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .not-found {
+    padding-top: clamp(3rem, 8vw, 6rem);
+    padding-bottom: 1rem;
+    text-align: center;
+  }
+
+  .not-found__art {
+    position: relative;
+    display: grid;
+    width: min(100%, 29rem);
+    aspect-ratio: 1.75 / 1;
+    margin: 0 auto 2rem;
+    place-items: center;
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    background: var(--color-blue);
+    color: #ffffff;
+    box-shadow: var(--shadow-blue);
+  }
+
+  .not-found__art strong {
+    position: relative;
+    z-index: 1;
+    font-family: var(--font-display);
+    font-size: clamp(6rem, 18vw, 10rem);
+    font-weight: 900;
+    letter-spacing: -0.09em;
+    line-height: 1;
+  }
+
+  .not-found__ring {
+    position: absolute;
+    width: 36%;
+    aspect-ratio: 1;
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    border-radius: 50%;
+    box-shadow: 0 0 0 2rem rgba(255, 255, 255, 0.045);
+  }
+
+  .not-found__dot {
+    position: absolute;
+    border-radius: 50%;
+  }
+
+  .not-found__dot--lime {
+    top: 13%;
+    right: 12%;
+    width: 2.2rem;
+    height: 2.2rem;
+    background: var(--color-lime);
+  }
+
+  .not-found__dot--coral {
+    bottom: 16%;
+    left: 13%;
+    width: 1.1rem;
+    height: 1.1rem;
+    background: var(--color-coral);
+  }
+
+  .not-found .eyebrow {
+    justify-content: center;
+  }
+
+  .not-found h1 {
+    margin: 0 0 0.9rem;
+    font-family: var(--font-display);
+    font-size: clamp(2.8rem, 6vw, 4.8rem);
+    font-weight: 900;
+    letter-spacing: -0.06em;
+    line-height: 1.05;
+  }
+
+  .not-found__lead {
+    max-width: 34rem;
+    margin: 0 auto 1.6rem;
+    color: var(--color-muted);
+    font-size: 0.96rem;
+    line-height: 1.85;
+  }
+
+  .not-found__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.65rem;
+  }
+</style>

@@ -1,0 +1,360 @@
+---
+import { NAV_ITEMS, SITE } from '../config/site';
+import { stripBase, withBase } from '../lib/url';
+
+const currentPath = stripBase(Astro.url.pathname);
+const isActive = (href: string, match: 'exact' | 'prefix') => {
+  if (match === 'exact') {
+    return currentPath === href;
+  }
+
+  const normalizedHref = href.endsWith('/') ? href.slice(0, -1) : href;
+  return currentPath === normalizedHref || currentPath.startsWith(href);
+};
+---
+
+<header class="site-header" data-site-header>
+  <div class="container--wide header-inner">
+    <a class="brand" href={withBase('/')} aria-label={`${SITE.name} · 返回首页`}>
+      <span class="brand-name">{SITE.name}</span>
+      <span class="brand-dot" aria-hidden="true">.</span>
+    </a>
+
+    <nav class="nav-pill" aria-label="主导航">
+      {
+        NAV_ITEMS.map((item) => {
+          const active = isActive(item.href, item.match);
+          return (
+            <a
+              href={withBase(item.href)}
+              class:list={['nav-link', { 'is-active': active }]}
+              aria-current={active ? 'page' : undefined}
+            >
+              {item.label}
+            </a>
+          );
+        })
+      }
+    </nav>
+
+    <div class="header-actions">
+      <a
+        class="header-search"
+        href={withBase('/search/')}
+        aria-label="搜索文章"
+        aria-current={currentPath === '/search/' ? 'page' : undefined}
+      >
+        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"></circle>
+          <path d="m16 16 4.2 4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
+        </svg>
+        <span>搜索</span>
+      </a>
+      <a
+        class="button button--ghost button--small header-contact"
+        href={`${withBase('/about/')}#contact`}
+      >
+        一起聊聊 <span class="button__arrow" aria-hidden="true">↗</span>
+      </a>
+      <button
+        class="menu-toggle"
+        type="button"
+        aria-expanded="false"
+        aria-controls="mobile-menu"
+        aria-label="打开导航菜单"
+        data-menu-toggle
+      >
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+  </div>
+
+  <div class="mobile-menu" id="mobile-menu" hidden data-mobile-menu>
+    <nav class="mobile-nav" aria-label="移动端导航">
+      {
+        NAV_ITEMS.map((item, index) => {
+          const active = isActive(item.href, item.match);
+          return (
+            <a
+              href={withBase(item.href)}
+              class:list={['mobile-nav__link', { 'is-active': active }]}
+              aria-current={active ? 'page' : undefined}
+            >
+              <span class="mobile-nav__index" aria-hidden="true">
+                {String(index + 1).padStart(2, '0')}
+              </span>
+              <span>{item.label}</span>
+              <span class="mobile-nav__arrow" aria-hidden="true">↗</span>
+            </a>
+          );
+        })
+      }
+    </nav>
+    <div class="mobile-menu__footer">
+      <a class="button button--primary" href={withBase('/search/')}>
+        搜索文章 <span class="button__arrow" aria-hidden="true">↗</span>
+      </a>
+      <a class="button button--ghost" href={`${withBase('/about/')}#contact`}>
+        联系我
+      </a>
+    </div>
+  </div>
+</header>
+
+<script>
+  const header = document.querySelector<HTMLElement>('[data-site-header]');
+  const toggle = header?.querySelector<HTMLButtonElement>('[data-menu-toggle]');
+  const menu = header?.querySelector<HTMLElement>('[data-mobile-menu]');
+
+  if (header && toggle && menu) {
+    const setMenuState = (isOpen: boolean, returnFocus = false) => {
+      toggle.setAttribute('aria-expanded', String(isOpen));
+      toggle.setAttribute('aria-label', isOpen ? '关闭导航菜单' : '打开导航菜单');
+      menu.hidden = !isOpen;
+      header.classList.toggle('is-menu-open', isOpen);
+      document.body.classList.toggle('menu-open', isOpen);
+
+      if (isOpen) {
+        menu.querySelector<HTMLAnchorElement>('a')?.focus();
+      } else if (returnFocus) {
+        toggle.focus();
+      }
+    };
+
+    toggle.addEventListener('click', () => {
+      const isOpen = toggle.getAttribute('aria-expanded') === 'true';
+      setMenuState(!isOpen);
+    });
+
+    menu.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', () => setMenuState(false));
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !menu.hidden) {
+        setMenuState(false, true);
+      }
+    });
+
+    const desktopQuery = window.matchMedia('(min-width: 901px)');
+    desktopQuery.addEventListener('change', (event) => {
+      if (event.matches) {
+        setMenuState(false);
+      }
+    });
+  }
+</script>
+
+<style>
+  .site-header {
+    position: sticky;
+    z-index: 80;
+    top: 0;
+    border-bottom: 1px solid rgba(217, 215, 207, 0.78);
+    background: rgba(246, 245, 240, 0.88);
+    backdrop-filter: blur(18px);
+  }
+
+  .header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: var(--header-height);
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: baseline;
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: 900;
+    letter-spacing: -0.065em;
+    line-height: 1;
+  }
+
+  .brand-dot {
+    color: var(--color-blue);
+  }
+
+  .nav-pill {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.35rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-cream);
+  }
+
+  .nav-link {
+    padding: 0.62rem 1.1rem;
+    border-radius: var(--radius-pill);
+    color: #51545b;
+    font-size: 0.8rem;
+    font-weight: 750;
+    line-height: 1;
+    transition:
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .nav-link:hover {
+    color: var(--color-ink);
+  }
+
+  .nav-link.is-active {
+    background: var(--color-ink);
+    color: #ffffff;
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  .header-search {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 2.5rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: var(--radius-pill);
+    color: var(--color-muted);
+    font-size: 0.76rem;
+    font-weight: 750;
+    transition:
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .header-search:hover,
+  .header-search[aria-current="page"] {
+    background: var(--color-blue-soft);
+    color: var(--color-blue-dark);
+  }
+
+  .menu-toggle {
+    display: none;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 1.5px solid var(--color-ink);
+    border-radius: 50%;
+    background: transparent;
+  }
+
+  .menu-toggle span {
+    display: block;
+    width: 1.05rem;
+    height: 2px;
+    margin: 0.28rem auto;
+    border-radius: 2px;
+    background: currentColor;
+    transition: transform var(--transition-fast);
+  }
+
+  .site-header.is-menu-open .menu-toggle span:first-child {
+    transform: translateY(3.5px) rotate(45deg);
+  }
+
+  .site-header.is-menu-open .menu-toggle span:last-child {
+    transform: translateY(-3.5px) rotate(-45deg);
+  }
+
+  .mobile-menu {
+    display: none;
+  }
+
+  @media (max-width: 900px) {
+    .nav-pill,
+    .header-contact {
+      display: none;
+    }
+
+    .menu-toggle {
+      display: block;
+    }
+
+    .mobile-menu:not([hidden]) {
+      position: absolute;
+      top: 100%;
+      right: 0;
+      left: 0;
+      z-index: 79;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: calc(100vh - var(--header-height));
+      height: calc(100dvh - var(--header-height));
+      padding: 1.25rem var(--page-gutter) 2rem;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      background:
+        radial-gradient(
+          500px 260px at 90% 100%,
+          rgba(37, 81, 255, 0.14),
+          transparent 70%
+        ),
+        var(--color-bg);
+    }
+
+    .mobile-nav {
+      display: grid;
+    }
+
+    .mobile-nav__link {
+      display: grid;
+      grid-template-columns: 2.5rem 1fr auto;
+      align-items: center;
+      padding: 1.1rem 0;
+      border-bottom: 1px solid var(--color-line);
+      font-family: var(--font-display);
+      font-size: clamp(2rem, 8vw, 3.2rem);
+      font-weight: 900;
+      letter-spacing: -0.05em;
+      line-height: 1.1;
+    }
+
+    .mobile-nav__link.is-active {
+      color: var(--color-blue);
+    }
+
+    .mobile-nav__index,
+    .mobile-nav__arrow {
+      color: var(--color-muted-light);
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    .mobile-menu__footer {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      padding-top: 2rem;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .header-search span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+    }
+
+    .header-search {
+      justify-content: center;
+      width: 2.75rem;
+      height: 2.75rem;
+      padding: 0;
+    }
+
+    .brand {
+      font-size: 1.55rem;
+    }
+  }
+</style>

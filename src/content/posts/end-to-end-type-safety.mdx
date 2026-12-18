@@ -1,0 +1,74 @@
+---
+title: 从数据库到 UI：一次端到端类型安全的重构记录
+description: 类型安全不是把 any 换掉，而是让数据的含义在边界之间保持一致。一次真实重构中的取舍与结果。
+pubDate: 2026-11-20
+tags: [TypeScript, DX, SQLite]
+featured: false
+draft: false
+---
+
+项目运行两年后，最让人疲惫的不是某个复杂算法，而是数据库字段、接口响应和界面状态之间那些微妙的不一致。这个重构的目标很朴素：**让错误尽量在构建时出现，而不是在用户手里出现。**
+
+## 问题从哪里开始
+
+最初的代码里，同一个“项目”概念有三份不同的类型定义：
+
+- Drizzle 表结构推导出的数据库行；
+- 手写的 API 响应类型；
+- 前端组件里的展示类型。
+
+每次增加字段，都要手动同步三处。漏掉一处时，TypeScript 不会报错，因为三份类型彼此独立，只是“看起来一样”。
+
+## 从 Schema 作为唯一事实来源开始
+
+我们先把数据库 Schema 变成领域模型的源头，再用推断类型连接后面的层：
+
+```ts
+export const projects = sqliteTable('projects', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  status: text('status', {
+    enum: ['live', 'building', 'archived'],
+  }).notNull(),
+  year: text('year').notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
+});
+
+export type ProjectRow = typeof projects.$inferSelect;
+export type NewProject = typeof projects.$inferInsert;
+```
+
+接着，我们没有直接把 `ProjectRow` 传给前端，而是明确区分了数据库记录、领域对象和 API 输出。类型复用的前提，是每个边界上的语义确实相同。
+
+## 用解析代替断言
+
+最容易制造虚假安全感的东西是 `as`。现在，每个边界都会真正检查运行时数据：
+
+```ts
+const ProjectStatusSchema = z.enum(['live', 'building', 'archived']);
+
+const ProjectSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: ProjectStatusSchema,
+  year: z.string(),
+  updatedAt: z.coerce.date(),
+});
+```
+
+Schema 和数据库声明仍然有两处重复，但测试会确保它们一致。和完全隐式的类型漂移相比，这点重复是清晰且廉价的。
+
+## 前端获得的好处
+
+重构完成后，界面层发生了几个明显变化：
+
+1. 状态标签的文案映射必须穷举所有状态，新增状态时编译器会提醒。
+2. 表单提交使用同一份输入 Schema，错误提示字段与控件一一对应。
+3. API 返回结构改变时，受影响的组件会在类型检查阶段暴露。
+4. 单元测试开始关注真正的转换逻辑，而不是重复验证类型已有的信息。
+
+## 不要追求“零运行时”
+
+类型系统的职责，是描述已经验证过的数据。它不能替代边界检查，也不应该阻止我们使用合适的运行时校验。
+
+这次重构最重要的收获不是多了几个泛型，而是团队达成了一个共识：**类型定义应该表达业务含义，而不是替运行时检查偷懒。**

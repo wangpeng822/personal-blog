@@ -1,0 +1,234 @@
+---
+import { getCollection } from 'astro:content';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import { profile } from '../../data/profile';
+import { getAllTags, getVisiblePosts } from '../../lib/content';
+import { withBase } from '../../lib/url';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+const allPosts = await getCollection('posts');
+const includeDrafts = import.meta.env.DEV;
+const publishedPosts = getVisiblePosts(allPosts, includeDrafts);
+const tags = getAllTags(allPosts, includeDrafts);
+---
+
+<BaseLayout
+  title="主题标签"
+  description={`按主题浏览${profile.name}个人博客中的全部技术文章与长期思考。`}
+  bodyClass="tags-page"
+>
+  <section class="tags-hero container">
+    <Breadcrumbs
+      items={[
+        { label: '首页', href: withBase('/') },
+        { label: '文章', href: withBase('/blog/') },
+        { label: '主题标签' },
+      ]}
+    />
+    <p class="eyebrow">TOPICS / 主题地图</p>
+    <h1>沿着主题，<br /><span class="highlight">继续阅读。</span></h1>
+    <p class="tags-hero__lead">
+      这里有 {tags.length} 个持续书写的主题，共收录 {publishedPosts.length} 篇已发布文章。
+      选择一个方向，或者回到全部文章列表慢慢浏览。
+    </p>
+  </section>
+
+  <section class="tags-body container">
+    {
+      tags.length > 0 ? (
+        <div class="tag-grid">
+          {tags.map((tag, index) => (
+            <a class="tag-card" href={withBase(`/tags/${tag.slug}/`)}>
+              <span class="tag-card__index" aria-hidden="true">
+                {String(index + 1).padStart(2, '0')}
+              </span>
+              <div class="tag-card__copy">
+                <h2>{tag.name}</h2>
+                <p>{tag.count} 篇已发布文章</p>
+              </div>
+              <span class="tag-card__count" aria-label={`${tag.count} 篇文章`}>
+                {String(tag.count).padStart(2, '0')}
+              </span>
+              <span class="tag-card__arrow" aria-hidden="true">↗</span>
+            </a>
+          ))}
+        </div>
+      ) : (
+        <div class="empty-state">
+          <h2>暂无标签</h2>
+          <p>发布带标签的文章后，主题会在这里自动生成。</p>
+          <a class="button button--ghost" href={withBase('/blog/')}>查看文章</a>
+        </div>
+      )
+    }
+
+    <div class="tags-footer">
+      <a class="button button--primary" href={withBase('/blog/')}>
+        <span aria-hidden="true">←</span> 返回全部文章
+      </a>
+      <a class="button button--ghost" href={withBase('/search/')}>搜索文章</a>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .tags-hero {
+    padding-top: clamp(2rem, 5vw, 3.5rem);
+    padding-bottom: clamp(2.4rem, 5vw, 3.8rem);
+  }
+
+  .tags-hero h1 {
+    margin: 0 0 1.1rem;
+    font-family: var(--font-display);
+    font-size: clamp(3rem, 6.8vw, 5.8rem);
+    font-weight: 900;
+    letter-spacing: -0.07em;
+    line-height: 1.01;
+  }
+
+  .highlight {
+    display: inline-block;
+    padding: 0 0.12em 0.05em 0.07em;
+    border-radius: 0.08em;
+    background: var(--color-lime);
+    line-height: 0.96;
+  }
+
+  .tags-hero__lead {
+    max-width: 43rem;
+    margin: 0;
+    color: var(--color-muted);
+    font-size: 1rem;
+    line-height: 1.9;
+  }
+
+  .tag-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem;
+  }
+
+  .tag-card {
+    position: relative;
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr) auto auto;
+    gap: 1rem;
+    align-items: center;
+    min-height: 7.2rem;
+    padding: 1.3rem 1.35rem;
+    overflow: hidden;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: rgba(255, 255, 255, 0.7);
+    transition:
+      border-color var(--transition-base),
+      background-color var(--transition-base),
+      transform var(--transition-base),
+      box-shadow var(--transition-base);
+  }
+
+  .tag-card:nth-child(4n + 1):hover {
+    border-color: var(--color-blue);
+    background: var(--color-blue);
+    color: #ffffff;
+  }
+
+  .tag-card:nth-child(4n + 2):hover {
+    border-color: var(--color-ink);
+    background: var(--color-lime);
+  }
+
+  .tag-card:nth-child(4n + 3):hover {
+    border-color: var(--color-ink);
+    background: var(--color-coral-soft);
+  }
+
+  .tag-card:nth-child(4n):hover {
+    border-color: var(--color-blue);
+    background: var(--color-lavender);
+  }
+
+  .tag-card:hover {
+    box-shadow: 0 18px 36px rgba(25, 27, 35, 0.11);
+    transform: translateY(-3px);
+  }
+
+  .tag-card__index {
+    color: var(--color-blue);
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    font-weight: 800;
+  }
+
+  .tag-card:hover .tag-card__index {
+    color: currentColor;
+    opacity: 0.72;
+  }
+
+  .tag-card h2 {
+    margin: 0 0 0.25rem;
+    font-family: var(--font-display);
+    font-size: clamp(1.45rem, 2.6vw, 2rem);
+    font-weight: 900;
+    letter-spacing: -0.045em;
+    line-height: 1.1;
+  }
+
+  .tag-card p {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: 0.7rem;
+  }
+
+  .tag-card:hover p {
+    color: inherit;
+    opacity: 0.78;
+  }
+
+  .tag-card__count {
+    color: rgba(16, 17, 20, 0.08);
+    font-family: var(--font-display);
+    font-size: 2.7rem;
+    font-weight: 900;
+    letter-spacing: -0.07em;
+    line-height: 1;
+  }
+
+  .tag-card:hover .tag-card__count {
+    color: currentColor;
+    opacity: 0.2;
+  }
+
+  .tag-card__arrow {
+    display: grid;
+    width: 2rem;
+    height: 2rem;
+    place-items: center;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    font-size: 0.85rem;
+  }
+
+  .tags-footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 2rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--color-line);
+  }
+
+  @media (max-width: 760px) {
+    .tag-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .tag-card {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+
+    .tag-card__index {
+      display: none;
+    }
+  }
+</style>

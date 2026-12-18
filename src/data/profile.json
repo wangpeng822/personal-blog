@@ -1,0 +1,80 @@
+{
+  "name": "行星",
+  "englishName": "Lin Shen",
+  "initials": "LS",
+  "role": "独立开发者 / 技术写作者",
+  "location": "中国 · 杭州",
+  "timezone": "UTC+8",
+  "availability": "开放合作与技术分享",
+  "since": "2022",
+  "email": "zhouxingxing822@Gmail.com",
+  "avatar": "/images/profile/avatar.svg",
+  "shortBio": "我是行星，一名独立开发者和持续写作者。我在这里分享技术背后的思考，也展示从想法到产品的完整作品。保持好奇，持续创造。",
+  "heroBio": "一名独立开发者与技术写作者，专注本地优先应用、开发者工具与产品工程。这里是我的数字花园：拆解复杂系统，发布开源项目，记录从 0 到 1 构建产品的全过程。",
+  "aboutLead": "工作之外，我花很多时间读书、散步、拍照，也偶尔写一些与技术无关的东西。博客是我的开放笔记本，欢迎随便翻翻。",
+  "aboutBio": "我相信最好的作品来自持续构建与公开分享。比起追逐每一个新框架，我更关心工具如何帮助人更清楚地思考、更从容地创造。",
+  "skills": [
+    "TypeScript",
+    "Rust",
+    "系统设计",
+    "本地优先",
+    "产品工程",
+    "前端架构",
+    "SQLite",
+    "开源协作"
+  ],
+  "focus": [
+    {
+      "label": "正在构建",
+      "value": "Atlas Notes：一款本地优先的知识管理与写作工具。"
+    },
+    {
+      "label": "正在学习",
+      "value": "CRDT、分布式状态同步与可解释的协作模型。"
+    },
+    {
+      "label": "工作之外",
+      "value": "手冲咖啡、城市漫步、摄影，以及把复杂想法画成简单的图。"
+    }
+  ],
+  "timeline": [
+    {
+      "period": "2025 — 现在",
+      "title": "独立开发者",
+      "organization": "Self-employed",
+      "description": "全职构建 Atlas Notes 与 PulseWatch，同时维护多个开源开发者工具。"
+    },
+    {
+      "period": "2023 — 2025",
+      "title": "高级产品工程师",
+      "organization": "Nebula Studio",
+      "description": "负责设计系统与协作产品的架构演进，推动前端工程从多仓库走向统一平台。"
+    },
+    {
+      "period": "2021 — 2023",
+      "title": "前端工程师",
+      "organization": "Openfield Labs",
+      "description": "参与编辑器与数据可视化产品研发，开始持续在博客和开源社区分享工程实践。"
+    }
+  ],
+  "socials": [
+    {
+      "label": "GitHub",
+      "url": "https://github.com/wangpeng822",
+      "icon": "github",
+      "handle": "@wangpeng822"
+    },
+    {
+      "label": "X / Twitter",
+      "url": "https://x.com/your-handle",
+      "icon": "x",
+      "handle": "@your-handle"
+    },
+    {
+      "label": "Email",
+      "url": "mailto:zhouxingxing822@Gmail.com",
+      "icon": "mail",
+      "handle": "zhouxingxing822@Gmail.com"
+    }
+  ]
+}

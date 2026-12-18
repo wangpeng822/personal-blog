@@ -1,0 +1,233 @@
+---
+interface Props {
+  slug: string;
+  className?: string;
+  cover?: ImageMetadata;
+  title?: string;
+}
+
+const { slug, className = '', cover, title = '文章' } = Astro.props;
+let hash = 0;
+
+for (const character of slug) {
+  hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+}
+
+const variant = hash % 3;
+---
+
+<div
+  class:list={['post-artwork', `post-artwork--${variant}`, className]}
+  aria-hidden={cover ? undefined : 'true'}
+>
+  {cover ? (
+    <img
+      class="cover-image"
+      src={cover.src}
+      alt={`${title} 文章封面`}
+      width={cover.width}
+      height={cover.height}
+    />
+  ) : (
+    <>
+      {
+        variant === 0 && (
+          <>
+            <span class="ring"></span>
+            <span class="coral-disc"></span>
+            <span class="blue-disc"></span>
+            <span class="line"></span>
+          </>
+        )
+      }
+      {
+        variant === 1 && (
+          <>
+            <span class="blue-halo"></span>
+            <span class="type-glyph">Aa</span>
+            <span class="lime-disc"></span>
+            <span class="coral-bar"></span>
+          </>
+        )
+      }
+      {
+        variant === 2 && (
+          <>
+            <span class="coral-disc"></span>
+            <div class="code-lines">
+              <i></i>
+              <i></i>
+              <i></i>
+              <i></i>
+            </div>
+            <span class="lime-square"></span>
+          </>
+        )
+      }
+    </>
+  )}
+</div>
+
+<style>
+  .post-artwork {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 7.5rem;
+    overflow: hidden;
+    background: var(--color-lime);
+  }
+
+  .post-artwork span,
+  .post-artwork i {
+    position: absolute;
+    display: block;
+  }
+
+  .cover-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .post-artwork--0 .ring {
+    bottom: -36%;
+    left: 8%;
+    width: 58%;
+    aspect-ratio: 1;
+    border: 2px solid var(--color-ink);
+    border-radius: 50%;
+  }
+
+  .post-artwork--0 .coral-disc {
+    top: -28%;
+    left: 25%;
+    width: 35%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--color-coral);
+  }
+
+  .post-artwork--0 .blue-disc {
+    top: 24%;
+    right: 11%;
+    width: 17%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--color-blue);
+  }
+
+  .post-artwork--0 .line {
+    right: 8%;
+    bottom: 17%;
+    width: 22%;
+    height: 2px;
+    background: var(--color-ink);
+    transform: rotate(-38deg);
+    transform-origin: right center;
+  }
+
+  .post-artwork--1 {
+    background: var(--color-lavender);
+  }
+
+  .post-artwork--1 .blue-halo {
+    top: 50%;
+    left: 50%;
+    width: 52%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--color-blue);
+    transform: translate(-60%, -48%);
+  }
+
+  .post-artwork--1 .type-glyph {
+    top: 50%;
+    left: 50%;
+    z-index: 1;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: clamp(3.5rem, 7vw, 5.5rem);
+    font-weight: 900;
+    letter-spacing: -0.1em;
+    line-height: 1;
+    transform: translate(-52%, -50%);
+  }
+
+  .post-artwork--1 .lime-disc {
+    top: 16%;
+    right: 12%;
+    width: 16%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--color-lime);
+  }
+
+  .post-artwork--1 .coral-bar {
+    bottom: 16%;
+    left: 10%;
+    width: 24%;
+    height: 0.5rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-coral);
+  }
+
+  .post-artwork--2 {
+    background: #17191f;
+  }
+
+  .post-artwork--2 .coral-disc {
+    top: -18%;
+    right: -4%;
+    width: 30%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--color-coral);
+  }
+
+  .post-artwork--2 .code-lines {
+    position: absolute;
+    top: 28%;
+    right: 15%;
+    left: 11%;
+    display: grid;
+    gap: 0.65rem;
+    transform: rotate(-3deg);
+  }
+
+  .post-artwork--2 .code-lines i {
+    position: static;
+    height: 0.42rem;
+    border-radius: var(--radius-pill);
+    background: #758297;
+  }
+
+  .post-artwork--2 .code-lines i:nth-child(1) {
+    width: 42%;
+    background: var(--color-lime);
+  }
+
+  .post-artwork--2 .code-lines i:nth-child(2) {
+    width: 82%;
+  }
+
+  .post-artwork--2 .code-lines i:nth-child(3) {
+    width: 66%;
+    background: #8da9ff;
+  }
+
+  .post-artwork--2 .code-lines i:nth-child(4) {
+    width: 34%;
+    background: var(--color-coral);
+  }
+
+  .post-artwork--2 .lime-square {
+    bottom: 14%;
+    left: 11%;
+    width: 0.9rem;
+    height: 0.9rem;
+    border-radius: 0.25rem;
+    background: var(--color-lime);
+  }
+</style>

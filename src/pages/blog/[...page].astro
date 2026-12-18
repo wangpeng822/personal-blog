@@ -1,0 +1,347 @@
+---
+import type { GetStaticPaths, Page } from 'astro';
+import { getCollection, type CollectionEntry } from 'astro:content';
+import Pagination from '../../components/Pagination.astro';
+import PostRow from '../../components/PostRow.astro';
+import { profile } from '../../data/profile';
+import {
+  getAllTags,
+  getVisiblePosts,
+} from '../../lib/content';
+import { withBase } from '../../lib/url';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+export const getStaticPaths = (async ({ paginate }) => {
+  const allPosts = await getCollection('posts');
+  const publishedPosts = getVisiblePosts(allPosts, import.meta.env.DEV);
+  return paginate(publishedPosts, { pageSize: 10 });
+}) satisfies GetStaticPaths;
+
+interface Props {
+  page: Page<CollectionEntry<'posts'>>;
+}
+
+const { page } = Astro.props;
+const allPosts = await getCollection('posts');
+const includeDrafts = import.meta.env.DEV;
+const publishedPosts = getVisiblePosts(allPosts, includeDrafts);
+const tags = getAllTags(allPosts, includeDrafts);
+const isFirstPage = page.currentPage === 1;
+const pageTitle = isFirstPage ? '文章与笔记' : `文章与笔记 · 第 ${page.currentPage} 页`;
+const description = `${profile.name}的技术文章与长期思考，涵盖系统设计、本地优先、TypeScript、产品工程与独立开发。`;
+---
+
+<BaseLayout title={pageTitle} description={description} bodyClass="blog-page">
+  <section class="page-hero container">
+    <div class="page-hero__copy">
+      <p class="eyebrow">WRITING / THINKING IN PUBLIC</p>
+      <h1>文章与<span class="highlight">笔记</span>。</h1>
+      <p>
+        把复杂的技术写成清楚的语言。这里记录工程实践、架构取舍、产品思考，
+        以及一名独立开发者在路上的长期观察。
+      </p>
+    </div>
+    <div class="page-hero__stats" aria-label="文章统计">
+      <div>
+        <strong>{publishedPosts.length}</strong>
+        <span>篇已发布文章</span>
+      </div>
+      <div>
+        <strong>{tags.length}</strong>
+        <span>个持续书写的主题</span>
+      </div>
+      <div class="page-hero__feed">
+        <span class="feed-dot" aria-hidden="true"></span>
+        通过 RSS 订阅更新
+        <a href={withBase('/rss.xml')} aria-label="打开 RSS 订阅">↗</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="blog-index container">
+    <div class="blog-main">
+      {
+        page.data.length > 0 ? (
+          <>
+            <div class="post-list">
+              {page.data.map((post, index) => (
+                <PostRow post={post} index={page.start + index} />
+              ))}
+            </div>
+            <Pagination currentPage={page.currentPage} lastPage={page.lastPage} />
+          </>
+        ) : (
+          <div class="empty-state">
+            <p class="eyebrow">COMING SOON</p>
+            <h2>第一篇文章正在构思中</h2>
+            <p>在文章目录新增一个 MDX 文件并推送到 GitHub，就会自动出现在这里。</p>
+            <a class="button button--ghost" href={withBase('/')}>返回首页</a>
+          </div>
+        )
+      }
+    </div>
+
+    <aside class="blog-side" aria-label="文章辅助导航">
+      <div class="side-card side-card--search">
+        <span class="side-card__label">SEARCH / 站内搜索</span>
+        <h2>想找某个具体问题？</h2>
+        <p>按标题、摘要、正文或标签搜索全部已发布文章。</p>
+        <a class="search-launch" href={withBase('/search/')}>
+          <span>搜索文章…</span>
+          <span aria-hidden="true">⌕</span>
+        </a>
+      </div>
+
+      <div class="side-card">
+        <span class="side-card__label">TOPICS / 主题标签</span>
+        <h2>沿着主题继续读</h2>
+        <ul class="tag-list side-card__tags">
+          {
+            tags.slice(0, 12).map((tag) => (
+              <li>
+                <a class="tag-pill" href={withBase(`/tags/${tag.slug}/`)}>
+                  {tag.name} · {tag.count}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+        <a class="text-link" href={withBase('/tags/')}>查看全部标签 →</a>
+      </div>
+
+      <div class="side-card side-card--rss">
+        <span class="side-card__label">RSS / 订阅</span>
+        <h2>在阅读器里追更</h2>
+        <p>无需账号，把最新文章直接送进你喜欢的 RSS 阅读器。</p>
+        <a class="button button--primary button--small" href={withBase('/rss.xml')}>
+          获取 RSS 地址 <span class="button__arrow" aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </aside>
+  </section>
+</BaseLayout>
+
+<style>
+  .page-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(230px, 0.55fr);
+    gap: clamp(2rem, 5vw, 4.5rem);
+    align-items: end;
+    padding-top: clamp(2.8rem, 6vw, 5rem);
+    padding-bottom: clamp(2.8rem, 5vw, 4.2rem);
+  }
+
+  .page-hero h1 {
+    margin: 0 0 1.1rem;
+    font-family: var(--font-display);
+    font-size: clamp(3rem, 6.8vw, 5.8rem);
+    font-weight: 900;
+    letter-spacing: -0.07em;
+    line-height: 1.01;
+  }
+
+  .highlight {
+    display: inline-block;
+    padding: 0 0.12em 0.04em 0.07em;
+    border-radius: 0.08em;
+    background: var(--color-lime);
+    line-height: 0.96;
+  }
+
+  .page-hero__copy > p:last-child {
+    max-width: 42rem;
+    margin: 0;
+    color: var(--color-muted);
+    font-size: clamp(0.96rem, 1.5vw, 1.08rem);
+    line-height: 1.9;
+  }
+
+  .page-hero__stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+
+  .page-hero__stats > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 1rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    background: rgba(255, 255, 255, 0.58);
+  }
+
+  .page-hero__stats strong {
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: 900;
+    letter-spacing: -0.05em;
+    line-height: 1;
+  }
+
+  .page-hero__stats span {
+    color: var(--color-muted);
+    font-size: 0.65rem;
+    font-weight: 650;
+    line-height: 1.45;
+  }
+
+  .page-hero__feed {
+    grid-column: 1 / -1;
+    flex-direction: row !important;
+    align-items: center;
+    gap: 0.45rem !important;
+    padding: 0.7rem 0.85rem !important;
+    font-size: 0.67rem;
+    font-weight: 700;
+  }
+
+  .page-hero__feed a {
+    margin-left: auto;
+    color: var(--color-blue);
+    font-family: var(--font-mono);
+  }
+
+  .feed-dot {
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background: #24a76d;
+    box-shadow: 0 0 0 3px rgba(36, 167, 109, 0.12);
+  }
+
+  .blog-index {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 310px);
+    gap: clamp(2rem, 5vw, 4.25rem);
+    align-items: start;
+  }
+
+  .post-list {
+    border-top: 1px solid var(--color-line);
+  }
+
+  .blog-side {
+    position: sticky;
+    top: calc(var(--header-height) + 1.25rem);
+    display: grid;
+    gap: 1rem;
+  }
+
+  .side-card {
+    padding: 1.35rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: rgba(255, 255, 255, 0.68);
+  }
+
+  .side-card__label {
+    display: inline-block;
+    margin-bottom: 0.7rem;
+    color: var(--color-blue);
+    font-family: var(--font-mono);
+    font-size: 0.58rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+  }
+
+  .side-card h2 {
+    margin: 0 0 0.55rem;
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    font-weight: 900;
+    letter-spacing: -0.035em;
+    line-height: 1.2;
+  }
+
+  .side-card p {
+    margin: 0 0 1rem;
+    color: var(--color-muted);
+    font-size: 0.76rem;
+    line-height: 1.75;
+  }
+
+  .search-launch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 2.75rem;
+    padding: 0.6rem 0.85rem;
+    border: 1px solid var(--color-line-dark);
+    border-radius: 0.85rem;
+    background: var(--color-bg);
+    color: var(--color-muted);
+    font-size: 0.75rem;
+    transition:
+      border-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .search-launch:hover {
+    border-color: var(--color-blue);
+    color: var(--color-blue-dark);
+  }
+
+  .search-launch span:last-child {
+    color: var(--color-blue);
+    font-size: 1rem;
+  }
+
+  .side-card__tags {
+    margin-bottom: 1rem;
+  }
+
+  .side-card--rss {
+    border-color: var(--color-blue);
+    background: var(--color-blue);
+    color: #ffffff;
+  }
+
+  .side-card--rss .side-card__label {
+    color: var(--color-lime);
+  }
+
+  .side-card--rss p {
+    color: #dfe5ff;
+  }
+
+  .side-card--rss .button--primary {
+    border-color: var(--color-lime);
+    background: var(--color-lime);
+    color: var(--color-ink);
+  }
+
+  @media (max-width: 900px) {
+    .page-hero {
+      grid-template-columns: 1fr;
+    }
+
+    .page-hero__stats {
+      max-width: 32rem;
+    }
+
+    .blog-index {
+      grid-template-columns: 1fr;
+    }
+
+    .blog-side {
+      position: static;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .side-card--rss {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .blog-side {
+      grid-template-columns: 1fr;
+    }
+
+    .side-card--rss {
+      grid-column: auto;
+    }
+  }
+</style>

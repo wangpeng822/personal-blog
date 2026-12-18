@@ -1,0 +1,763 @@
+---
+import type { GetStaticPaths } from 'astro';
+import {
+  getCollection,
+  render,
+  type CollectionEntry,
+} from 'astro:content';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import ProjectVisual from '../../components/ProjectVisual.astro';
+import { SITE } from '../../config/site';
+import { profile } from '../../data/profile';
+import { getVisibleProjects } from '../../lib/content';
+import {
+  PROJECT_STATUS_LABELS,
+  PROJECT_TYPE_EN_LABELS,
+  PROJECT_TYPE_LABELS,
+  type ProjectAccent,
+  type ProjectLinkMode,
+  type ProjectStatus,
+  type ProjectType,
+} from '../../lib/projects';
+import { formatDate, toDateString } from '../../lib/text';
+import {
+  absoluteUrl,
+  isExternalUrl,
+  resolveHref,
+  withBase,
+} from '../../lib/url';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+export const getStaticPaths = (async () => {
+  const allProjects = await getCollection('projects');
+  const projects = getVisibleProjects(allProjects, import.meta.env.DEV);
+
+  return projects.map((project, index) => ({
+    params: { slug: project.id },
+    props: {
+      project,
+      previous: projects[index - 1],
+      next: projects[index + 1],
+    },
+  }));
+}) satisfies GetStaticPaths;
+
+interface Props {
+  project: CollectionEntry<'projects'>;
+  previous?: CollectionEntry<'projects'>;
+  next?: CollectionEntry<'projects'>;
+}
+
+const { project, previous, next } = Astro.props;
+const { Content } = await render(project);
+const { data } = project;
+const siteUrl = Astro.site ?? new URL('https://your-username.github.io');
+const projectPath = `/projects/${project.id}/`;
+const projectUrl = new URL(withBase(projectPath), siteUrl).toString();
+const typeLabel = PROJECT_TYPE_LABELS[data.type as ProjectType];
+const typeEnLabel = PROJECT_TYPE_EN_LABELS[data.type as ProjectType];
+const statusLabel = PROJECT_STATUS_LABELS[data.status as ProjectStatus];
+const hasCaseStudy = Boolean(project.body && project.body.trim().length > 0);
+
+const rawLinks = [
+  data.links?.primary ? { label: '访问项目', url: data.links.primary, primary: true } : null,
+  data.links?.demo ? { label: '在线演示', url: data.links.demo, primary: false } : null,
+  data.links?.repo ? { label: 'GitHub 仓库', url: data.links.repo, primary: false } : null,
+  data.links?.article ? { label: '相关文章', url: data.links.article, primary: false } : null,
+].filter((link): link is NonNullable<typeof link> => Boolean(link));
+
+const seenUrls = new Set<string>();
+const projectLinks = rawLinks.filter((link) => {
+  if (seenUrls.has(link.url)) {
+    return false;
+  }
+  seenUrls.add(link.url);
+  return true;
+});
+
+const mainActionLink = projectLinks[0];
+
+const getOtherProjectHref = (entry: CollectionEntry<'projects'>) => {
+  if (
+    (entry.data.linkMode as ProjectLinkMode) === 'external' &&
+    entry.data.links?.primary
+  ) {
+    return resolveHref(entry.data.links.primary);
+  }
+
+  return withBase(`/projects/${entry.id}/`);
+};
+
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@type': data.type === 'open-source' ? 'SoftwareSourceCode' : 'CreativeWork',
+  name: data.title,
+  description: data.summary,
+  url: projectUrl,
+  keywords: data.stack.join(', '),
+  inLanguage: SITE.language,
+  creator: {
+    '@type': 'Person',
+    name: profile.name,
+    url: new URL(withBase('/about/'), siteUrl).toString(),
+  },
+  ...(data.updatedDate ? { dateModified: data.updatedDate.toISOString() } : {}),
+  ...(data.links?.repo ? { codeRepository: data.links.repo } : {}),
+};
+---
+
+<BaseLayout
+  title={data.title}
+  description={data.summary}
+  image={data.cover ? absoluteUrl(data.cover.src, siteUrl) : undefined}
+  imageAlt={`${data.title} 项目封面`}
+  structuredData={structuredData}
+  bodyClass="project-detail-page"
+>
+  <article class="project-article">
+    <header class="project-hero container">
+      <Breadcrumbs
+        items={[
+          { label: '首页', href: withBase('/') },
+          { label: '项目', href: withBase('/projects/') },
+          { label: data.title },
+        ]}
+      />
+
+      <div class="project-hero__meta">
+        <span class="project-type">{typeEnLabel}</span>
+        <span class="project-year">{data.year}</span>
+        <span class:list={['project-status', `status-${data.status}`]}>
+          <i aria-hidden="true"></i>{statusLabel}
+        </span>
+      </div>
+
+      <h1>{data.title}</h1>
+      <p class="project-hero__summary">{data.summary}</p>
+
+      <div class="project-hero__bottom">
+        <div class="project-hero__stack">
+          <span>技术栈</span>
+          <ul class="tag-list">
+            {data.stack.map((item) => <li><span class="tag-pill">{item}</span></li>)}
+          </ul>
+        </div>
+        {
+          mainActionLink && (
+            <div class="project-hero__actions">
+              <a
+                class="button button--primary"
+                href={resolveHref(mainActionLink.url)}
+                target={isExternalUrl(mainActionLink.url) ? '_blank' : undefined}
+                rel={isExternalUrl(mainActionLink.url) ? 'noopener noreferrer' : undefined}
+              >
+                {mainActionLink.label} <span class="button__arrow" aria-hidden="true">↗</span>
+              </a>
+            </div>
+          )
+        }
+      </div>
+
+      <div class="project-cover">
+        <ProjectVisual
+          title={data.title}
+          type={data.type as ProjectType}
+          accent={data.accent as ProjectAccent}
+          cover={data.cover}
+          size="feature"
+        />
+      </div>
+    </header>
+
+    <div class="project-layout container">
+      <main class="project-main">
+        {
+          data.highlights.length > 0 && (
+            <section class="project-highlights" aria-labelledby="project-highlights-title">
+              <p class="eyebrow">HIGHLIGHTS / 项目亮点</p>
+              <h2 id="project-highlights-title">这个项目解决了什么</h2>
+              <ol>
+                {data.highlights.map((highlight, index) => (
+                  <li>
+                    <span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+                    <p>{highlight}</p>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )
+        }
+
+        {
+          hasCaseStudy ? (
+            <section class="prose project-prose" aria-label="项目案例正文">
+              <Content />
+            </section>
+          ) : (
+            <section class="auto-overview" aria-labelledby="project-overview-title">
+              <p class="eyebrow">PROJECT SNAPSHOT / 项目概览</p>
+              <h2 id="project-overview-title">{data.title} 项目概览</h2>
+              <p>{data.summary}</p>
+              <dl>
+                <div>
+                  <dt>项目类型</dt>
+                  <dd>{typeLabel}</dd>
+                </div>
+                <div>
+                  <dt>项目年份</dt>
+                  <dd>{data.year}</dd>
+                </div>
+                <div>
+                  <dt>承担角色</dt>
+                  <dd>{data.role}</dd>
+                </div>
+                <div>
+                  <dt>当前状态</dt>
+                  <dd>{statusLabel}</dd>
+                </div>
+              </dl>
+              {data.highlights.length > 0 && (
+                <ul>
+                  {data.highlights.map((highlight) => <li>{highlight}</li>)}
+                </ul>
+              )}
+            </section>
+          )
+        }
+      </main>
+
+      <aside class="project-side" aria-label="项目档案">
+        <div class="side-card">
+          <p class="side-card__label">PROJECT FILE / 项目档案</p>
+          <dl class="project-facts">
+            <div>
+              <dt>类型</dt>
+              <dd>{typeLabel}</dd>
+            </div>
+            <div>
+              <dt>年份</dt>
+              <dd>{data.year}</dd>
+            </div>
+            <div>
+              <dt>角色</dt>
+              <dd>{data.role}</dd>
+            </div>
+            <div>
+              <dt>状态</dt>
+              <dd>{statusLabel}</dd>
+            </div>
+            {
+              data.updatedDate && (
+                <div>
+                  <dt>更新</dt>
+                  <dd>
+                    <time datetime={toDateString(data.updatedDate)}>
+                      {formatDate(data.updatedDate)}
+                    </time>
+                  </dd>
+                </div>
+              )
+            }
+          </dl>
+        </div>
+
+        {
+          projectLinks.length > 0 && (
+            <div class="side-card">
+              <p class="side-card__label">LINKS / 相关链接</p>
+              <div class="project-link-list">
+                {projectLinks.map((link) => (
+                  <a
+                    href={resolveHref(link.url)}
+                    target={isExternalUrl(link.url) ? '_blank' : undefined}
+                    rel={isExternalUrl(link.url) ? 'noopener noreferrer' : undefined}
+                  >
+                    <span>{link.label}</span>
+                    <span aria-hidden="true">↗</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )
+        }
+
+        <div class="side-card side-card--stack">
+          <p class="side-card__label">TOOLBOX / 技术栈</p>
+          <ul class="tag-list">
+            {data.stack.map((item) => <li><span class="tag-pill">{item}</span></li>)}
+          </ul>
+        </div>
+      </aside>
+    </div>
+
+    <nav class="project-pager container" aria-label="其他项目">
+      <a class="button button--ghost button--small" href={withBase('/projects/')}>
+        <span aria-hidden="true">←</span> 返回全部作品
+      </a>
+      <div class="project-pager__links">
+        {
+          previous && (
+            <a
+              class="project-pager__link"
+              href={getOtherProjectHref(previous)}
+              target={isExternalUrl(getOtherProjectHref(previous)) ? '_blank' : undefined}
+              rel={isExternalUrl(getOtherProjectHref(previous)) ? 'noopener noreferrer' : undefined}
+            >
+              <span>← 上一个作品</span>
+              <strong>{previous.data.title}</strong>
+            </a>
+          )
+        }
+        {
+          next && (
+            <a
+              class="project-pager__link project-pager__link--next"
+              href={getOtherProjectHref(next)}
+              target={isExternalUrl(getOtherProjectHref(next)) ? '_blank' : undefined}
+              rel={isExternalUrl(getOtherProjectHref(next)) ? 'noopener noreferrer' : undefined}
+            >
+              <span>下一个作品 →</span>
+              <strong>{next.data.title}</strong>
+            </a>
+          )
+        }
+      </div>
+    </nav>
+  </article>
+</BaseLayout>
+
+<style>
+  .project-hero {
+    padding-top: clamp(2rem, 5vw, 3.5rem);
+  }
+
+  .project-hero__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+    margin-bottom: 1.25rem;
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    font-weight: 750;
+    letter-spacing: 0.07em;
+  }
+
+  .project-type {
+    padding: 0.35rem 0.65rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-blue);
+    color: #ffffff;
+  }
+
+  .project-year {
+    padding: 0.35rem 0.65rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.65);
+    color: var(--color-muted);
+  }
+
+  .project-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    padding: 0.35rem 0.65rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.65);
+    color: var(--color-muted);
+  }
+
+  .project-status i {
+    width: 0.42rem;
+    height: 0.42rem;
+    border-radius: 50%;
+    background: var(--color-muted-light);
+  }
+
+  .project-status.status-live i {
+    background: #24a76d;
+  }
+
+  .project-status.status-building i {
+    background: var(--color-blue);
+  }
+
+  .project-hero h1 {
+    margin: 0 0 0.95rem;
+    font-family: var(--font-display);
+    font-size: clamp(3.4rem, 8vw, 6.8rem);
+    font-weight: 900;
+    letter-spacing: -0.075em;
+    line-height: 0.94;
+  }
+
+  .project-hero__summary {
+    max-width: 47rem;
+    margin: 0 0 1.55rem;
+    color: var(--color-muted);
+    font-size: clamp(1rem, 1.7vw, 1.16rem);
+    line-height: 1.85;
+  }
+
+  .project-hero__bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+    margin-bottom: 1.8rem;
+    padding: 1.1rem 0;
+    border-top: 1px solid var(--color-line);
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .project-hero__stack {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.7rem;
+  }
+
+  .project-hero__stack > span {
+    color: var(--color-muted);
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    font-weight: 750;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .project-cover {
+    height: clamp(16rem, 32vw, 26rem);
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-soft);
+  }
+
+  .project-cover :global(.project-visual) {
+    min-height: 100%;
+  }
+
+  .project-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 760px) minmax(245px, 285px);
+    gap: clamp(2rem, 5vw, 4rem);
+    justify-content: center;
+    align-items: start;
+    padding-top: clamp(3rem, 6vw, 4.8rem);
+  }
+
+  .project-main {
+    min-width: 0;
+  }
+
+  .project-highlights {
+    margin-bottom: clamp(2.5rem, 5vw, 3.7rem);
+    padding: 1.6rem;
+    border-radius: var(--radius-lg);
+    background: var(--color-lime);
+  }
+
+  .project-highlights .eyebrow {
+    margin-bottom: 0.55rem;
+    color: var(--color-ink);
+  }
+
+  .project-highlights h2 {
+    margin: 0 0 1.15rem;
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 3vw, 2.15rem);
+    font-weight: 900;
+    letter-spacing: -0.04em;
+    line-height: 1.15;
+  }
+
+  .project-highlights ol {
+    display: grid;
+    gap: 0.7rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .project-highlights li {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr);
+    gap: 0.65rem;
+    align-items: start;
+    padding-top: 0.7rem;
+    border-top: 1px solid rgba(16, 17, 20, 0.16);
+  }
+
+  .project-highlights li span {
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    font-weight: 800;
+  }
+
+  .project-highlights li p {
+    margin: 0;
+    font-size: 0.84rem;
+    font-weight: 700;
+    line-height: 1.6;
+  }
+
+  .project-prose {
+    padding-bottom: 1rem;
+  }
+
+  .auto-overview {
+    padding: clamp(1.5rem, 4vw, 2.2rem);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: rgba(255, 255, 255, 0.7);
+  }
+
+  .auto-overview h2 {
+    margin: 0 0 0.9rem;
+    font-family: var(--font-display);
+    font-size: clamp(1.8rem, 3.5vw, 2.5rem);
+    font-weight: 900;
+    letter-spacing: -0.045em;
+    line-height: 1.15;
+  }
+
+  .auto-overview > p:not(.eyebrow) {
+    margin: 0 0 1.5rem;
+    color: var(--color-muted);
+    font-size: 0.95rem;
+    line-height: 1.85;
+  }
+
+  .auto-overview dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.7rem;
+    margin: 0 0 1.4rem;
+  }
+
+  .auto-overview dl div {
+    padding: 0.85rem;
+    border-radius: var(--radius-sm);
+    background: var(--color-bg);
+  }
+
+  .auto-overview dt {
+    margin-bottom: 0.25rem;
+    color: var(--color-muted);
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    font-weight: 750;
+    letter-spacing: 0.06em;
+  }
+
+  .auto-overview dd {
+    margin: 0;
+    font-size: 0.84rem;
+    font-weight: 750;
+  }
+
+  .auto-overview > ul {
+    display: grid;
+    gap: 0.45rem;
+    margin: 0;
+    padding-left: 1.25rem;
+    color: #34373d;
+    font-size: 0.86rem;
+    line-height: 1.7;
+  }
+
+  .project-side {
+    position: sticky;
+    top: calc(var(--header-height) + 1.25rem);
+    display: grid;
+    gap: 1rem;
+  }
+
+  .side-card {
+    padding: 1.3rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: rgba(255, 255, 255, 0.7);
+  }
+
+  .side-card__label {
+    margin: 0 0 0.9rem;
+    color: var(--color-blue);
+    font-family: var(--font-mono);
+    font-size: 0.59rem;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+  }
+
+  .project-facts {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+  }
+
+  .project-facts div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .project-facts div:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .project-facts dt {
+    color: var(--color-muted);
+    font-size: 0.7rem;
+  }
+
+  .project-facts dd {
+    margin: 0;
+    font-size: 0.76rem;
+    font-weight: 750;
+    text-align: right;
+  }
+
+  .project-link-list {
+    display: grid;
+    gap: 0.45rem;
+  }
+
+  .project-link-list a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.58rem 0.7rem;
+    border-radius: 0.65rem;
+    background: var(--color-bg);
+    color: #40434a;
+    font-size: 0.74rem;
+    font-weight: 750;
+    transition:
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .project-link-list a:hover {
+    background: var(--color-blue);
+    color: #ffffff;
+  }
+
+  .side-card--stack {
+    background: var(--color-blue-soft);
+  }
+
+  .project-pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.2rem;
+    margin-top: var(--section-space);
+    padding-top: 1.6rem;
+    border-top: 1px solid var(--color-line);
+  }
+
+  .project-pager__links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.7rem;
+  }
+
+  .project-pager__link {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 11rem;
+    padding: 0.75rem 0.95rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    background: rgba(255, 255, 255, 0.58);
+    transition:
+      border-color var(--transition-fast),
+      background-color var(--transition-fast);
+  }
+
+  .project-pager__link:hover {
+    border-color: var(--color-blue);
+    background: #ffffff;
+  }
+
+  .project-pager__link--next {
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  .project-pager__link span {
+    color: var(--color-blue);
+    font-family: var(--font-mono);
+    font-size: 0.59rem;
+    font-weight: 750;
+  }
+
+  .project-pager__link strong {
+    font-size: 0.8rem;
+  }
+
+  @media (max-width: 900px) {
+    .project-layout {
+      grid-template-columns: 1fr;
+    }
+
+    .project-side {
+      position: static;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      order: -1;
+    }
+
+    .side-card--stack {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .project-hero h1 {
+      font-size: clamp(2.8rem, 15vw, 4.1rem);
+    }
+
+    .project-hero__bottom {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .project-cover {
+      height: 15rem;
+      border-radius: var(--radius-lg);
+    }
+
+    .project-side {
+      grid-template-columns: 1fr;
+    }
+
+    .side-card--stack {
+      grid-column: auto;
+    }
+
+    .project-pager {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .project-pager__links {
+      justify-content: flex-start;
+      width: 100%;
+    }
+
+    .project-pager__link {
+      min-width: 0;
+      flex: 1;
+    }
+  }
+</style>
