@@ -1,5 +1,5 @@
 import {
-  isAllowedImageWritePath,
+  isAllowedBookPdfWritePath,
   isAllowedWritePath,
   isManagedTextPath,
   PROFILE_PATH,
@@ -276,6 +276,10 @@ export class GitHubClient {
     return this.#snapshot !== null;
   }
 
+  getBlobSha(path: string): string | null {
+    return this.#snapshot?.blobs.get(path)?.sha ?? null;
+  }
+
   async connect(): Promise<RepositoryConnection> {
     const user = await this.#requestJson<UserResponse>(
       '/user',
@@ -402,13 +406,13 @@ export class GitHubClient {
             `文本文件只能写入文本内容：${change.path}`,
           );
         }
-      } else if (
-        isAllowedImageWritePath(change.path) &&
-        !(change.content instanceof Uint8Array)
-      ) {
+      } else if (!(change.content instanceof Uint8Array)) {
+        const label = isAllowedBookPdfWritePath(change.path)
+          ? 'PDF 文件'
+          : '图片文件';
         throw new GitHubError(
           'VALIDATION',
-          `图片文件只能写入二进制内容：${change.path}`,
+          `${label}只能写入二进制内容：${change.path}`,
         );
       }
     }

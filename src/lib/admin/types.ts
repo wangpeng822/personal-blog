@@ -88,6 +88,21 @@ export interface ProjectData {
   cover?: string;
 }
 
+export interface BookData {
+  slug?: string;
+  title: string;
+  author: string;
+  description: string;
+  year: string;
+  tags: string[];
+  pdf: string;
+  featured: boolean;
+  order?: number;
+  updatedDate?: string;
+  draft: boolean;
+  cover?: string;
+}
+
 export type ExtraRecord = Record<string, unknown>;
 
 export interface ContentEntry<T> {

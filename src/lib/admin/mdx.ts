@@ -109,6 +109,21 @@ const MANAGED_PROJECT_KEYS = new Set([
   'cover',
 ]);
 
+const MANAGED_BOOK_KEYS = new Set([
+  'slug',
+  'title',
+  'author',
+  'description',
+  'year',
+  'tags',
+  'pdf',
+  'featured',
+  'order',
+  'updatedDate',
+  'draft',
+  'cover',
+]);
+
 export function pickExtraFields(
   data: Record<string, unknown>,
   managedKeys: Set<string>,
@@ -128,4 +143,10 @@ export function getProjectExtraFields(
   data: Record<string, unknown>,
 ): Record<string, unknown> {
   return pickExtraFields(data, MANAGED_PROJECT_KEYS);
+}
+
+export function getBookExtraFields(
+  data: Record<string, unknown>,
+): Record<string, unknown> {
+  return pickExtraFields(data, MANAGED_BOOK_KEYS);
 }

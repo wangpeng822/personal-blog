@@ -54,6 +54,11 @@ function parseContentEntries(collectionName) {
       const frontmatter = source.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? '';
       const customSlug = frontmatter.match(/^slug:\s*(.+?)\s*$/m)?.[1];
       const cleanedSlug = customSlug?.replace(/^['"]|['"]$/g, '').trim();
+      const pdf =
+        frontmatter
+          .match(/^pdf:\s*(.+?)\s*$/m)?.[1]
+          ?.replace(/^['"]|['"]$/g, '')
+          .trim() ?? '';
       const fallbackSlug = basename(filePath)
         .replace(/\.(?:md|mdx)$/i, '')
         .toLowerCase()
@@ -63,6 +68,7 @@ function parseContentEntries(collectionName) {
       return {
         slug: cleanedSlug || fallbackSlug,
         draft: /^draft:\s*true\s*$/im.test(frontmatter),
+        pdf,
       };
     });
 }
@@ -99,6 +105,7 @@ const requiredFiles = [
   '404.html',
   'blog/index.html',
   'projects/index.html',
+  'books/index.html',
   'about/index.html',
   'tags/index.html',
   'search/index.html',
@@ -123,10 +130,13 @@ check(
 
 const posts = parseContentEntries('posts');
 const projects = parseContentEntries('projects');
+const books = parseContentEntries('books');
 const publishedPosts = posts.filter((post) => !post.draft);
 const publishedProjects = projects.filter((project) => !project.draft);
+const publishedBooks = books.filter((book) => !book.draft);
 const draftPosts = posts.filter((post) => post.draft);
 const draftProjects = projects.filter((project) => project.draft);
+const draftBooks = books.filter((book) => book.draft);
 
 for (const post of publishedPosts) {
   check(
@@ -142,6 +152,23 @@ for (const project of publishedProjects) {
   );
 }
 
+for (const book of publishedBooks) {
+  check(
+    existsSync(join(distDir, 'books', book.slug, 'index.html')),
+    `已发布书籍缺少页面：${book.slug}`,
+  );
+  check(
+    Boolean(book.pdf) && book.pdf.startsWith('/files/books/'),
+    `已发布书籍 PDF 路径无效：${book.slug}`,
+  );
+  if (book.pdf?.startsWith('/files/books/')) {
+    check(
+      existsSync(join(distDir, book.pdf.slice(1))),
+      `已发布书籍缺少 PDF 文件：${book.pdf}`,
+    );
+  }
+}
+
 for (const post of draftPosts) {
   check(
     !existsSync(join(distDir, 'blog', post.slug, 'index.html')),
@@ -153,6 +180,13 @@ for (const project of draftProjects) {
   check(
     !existsSync(join(distDir, 'projects', project.slug, 'index.html')),
     `草稿作品不应生成生产页面：${project.slug}`,
+  );
+}
+
+for (const book of draftBooks) {
+  check(
+    !existsSync(join(distDir, 'books', book.slug, 'index.html')),
+    `草稿书籍不应生成生产页面：${book.slug}`,
   );
 }
 
@@ -231,7 +265,7 @@ for (const filePath of htmlFiles) {
   );
 
   for (const tagMatch of html.matchAll(
-    /<(?:a|link|script|img|source)\b[^>]*>/gi,
+    /<(?:a|link|script|img|source|iframe)\b[^>]*>/gi,
   )) {
     const tag = tagMatch[0];
     const rawAttribute = tag.match(/\s(?:href|src)="([^"]*)"/i)?.[1];
@@ -412,6 +446,13 @@ for (const project of publishedProjects) {
   );
 }
 
+for (const book of publishedBooks) {
+  check(
+    sitemapText.includes(`${siteBase}books/${book.slug}/`),
+    `sitemap 缺少已发布书籍：${book.slug}`,
+  );
+}
+
 for (const post of draftPosts) {
   check(
     !sitemapText.includes(`/blog/${post.slug}/`),
@@ -423,6 +464,13 @@ for (const project of draftProjects) {
   check(
     !sitemapText.includes(`/projects/${project.slug}/`),
     `sitemap 不应收录草稿作品：${project.slug}`,
+  );
+}
+
+for (const book of draftBooks) {
+  check(
+    !sitemapText.includes(`/books/${book.slug}/`),
+    `sitemap 不应收录草稿书籍：${book.slug}`,
   );
 }
 
@@ -474,5 +522,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `构建产物校验通过：${htmlFiles.length} 个 HTML 页面，${publishedPosts.length} 篇已发布文章，${publishedProjects.length} 个已发布作品，部署路径 ${basePath}。`,
+  `构建产物校验通过：${htmlFiles.length} 个 HTML 页面，${publishedPosts.length} 篇已发布文章，${publishedProjects.length} 个已发布作品，${publishedBooks.length} 本已发布书籍，部署路径 ${basePath}。`,
 );

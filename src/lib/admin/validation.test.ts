@@ -11,6 +11,7 @@ import {
   parseListInput,
   suggestAsciiSlug,
   validateConnectionInput,
+  validateBookData,
   validatePostData,
   validateProfileData,
   validateProjectData,
@@ -90,6 +91,19 @@ const projectFixture = {
   accent: 'blue',
   linkMode: 'internal',
   highlights: ['离线完成全部核心编辑。'],
+  updatedDate: '2026-12-18',
+  draft: false,
+};
+
+const bookFixture = {
+  title: 'Java 后端工程实践笔记',
+  author: '行星',
+  description: '整理 Java 后端、Python、Linux 与中间件实践的长篇技术书籍。',
+  year: '2026',
+  tags: ['Java', '后端', 'Linux'],
+  pdf: '/files/books/backend-notes.pdf',
+  featured: true,
+  order: 1,
   updatedDate: '2026-12-18',
   draft: false,
 };
@@ -254,6 +268,47 @@ describe('project validation', () => {
   });
 });
 
+describe('book validation', () => {
+  it('accepts valid book metadata and numeric year', () => {
+    const data = validateBookData({
+      ...bookFixture,
+      year: 2026,
+      order: 2,
+    });
+
+    expect(data.year).toBe('2026');
+    expect(data.pdf).toBe('/files/books/backend-notes.pdf');
+    expect(data.tags).toEqual(['Java', '后端', 'Linux']);
+  });
+
+  it('rejects missing PDF, unsafe paths and duplicate tags', () => {
+    expect(() =>
+      validateBookData({ ...bookFixture, pdf: '' }),
+    ).toThrow(/PDF/);
+    expect(() =>
+      validateBookData({ ...bookFixture, pdf: '/files/books/../secret.pdf' }),
+    ).toThrow(/文件路径/);
+    expect(() =>
+      validateBookData({
+        ...bookFixture,
+        tags: ['Java', 'java'],
+      }),
+    ).toThrow(/不能重复/);
+  });
+
+  it('validates slug, year, description and cover boundaries', () => {
+    expect(() =>
+      validateBookData({
+        ...bookFixture,
+        slug: 'Bad Slug',
+        year: '26',
+        description: '太短',
+        cover: '../../assets/posts/cover.png',
+      }),
+    ).toThrow(ValidationError);
+  });
+});
+
 describe('connection and helper validation', () => {
   it('accepts a fine-grained token with a scoped repository and branch', () => {
     const result = validateConnectionInput({
@@ -314,19 +369,26 @@ describe('write path whitelist', () => {
     expect(isAllowedWritePath('src/content/about/about.mdx')).toBe(true);
     expect(isAllowedWritePath('src/content/posts/new-post.mdx')).toBe(true);
     expect(isAllowedWritePath('src/content/projects/atlas-notes.md')).toBe(true);
+    expect(isAllowedWritePath('src/content/books/backend-notes.mdx')).toBe(true);
     expect(isAllowedWritePath('src/assets/posts/new-cover.webp')).toBe(true);
     expect(isAllowedWritePath('src/assets/projects/cover.png')).toBe(true);
+    expect(isAllowedWritePath('src/assets/books/backend-notes.webp')).toBe(true);
+    expect(isAllowedWritePath('public/files/books/hash-backend-notes.pdf')).toBe(true);
     expect(isAllowedWritePath('public/images/profile/avatar-new.avif')).toBe(true);
 
     expect(isAllowedWritePath('.github/workflows/deploy.yml')).toBe(false);
     expect(isAllowedWritePath('src/content/posts/../evil.mdx')).toBe(false);
     expect(isAllowedWritePath('src/assets/posts/cover.svg')).toBe(false);
+    expect(isAllowedWritePath('public/files/books/guide.exe')).toBe(false);
+    expect(isAllowedWritePath('public/files/books/locked.pdf.exe')).toBe(false);
+    expect(isAllowedWritePath('public/files/books/sub/guide.pdf')).toBe(false);
     expect(isAllowedWritePath('public/images/profile/avatar.svg')).toBe(false);
     expect(isAllowedWritePath('package.json')).toBe(false);
   });
 
   it('distinguishes managed text paths from image upload paths', () => {
     expect(isManagedTextPath('src/content/posts/hello.mdx')).toBe(true);
+    expect(isManagedTextPath('src/content/books/hello.mdx')).toBe(true);
     expect(isManagedTextPath('src/content/posts/hello.txt')).toBe(false);
     expect(isAllowedImageWritePath('src/assets/posts/new.webp')).toBe(true);
     expect(isAllowedImageWritePath('public/images/profile/new.gif')).toBe(true);

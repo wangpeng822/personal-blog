@@ -88,6 +88,25 @@
 
 当链接模式为 `external` 时，必须填写主链接。所有项目链接必须是完整的 `http://` 或 `https://` 地址，`javascript:` 等协议会被拒绝。
 
+新建项目时可以粘贴公开 GitHub 仓库的 HTTPS / SSH 链接并点击“读取 GitHub 详情”。后台只解析 `github.com/owner/repo`，然后从不携带管理员令牌的 GitHub 公共 API 读取名称、简介、主语言、Topics、Stars、Forks、协议、仓库地址和主页，自动生成草稿正文。私有仓库与其他托管平台不会自动读取，需要手动填写。
+
+### 书籍与 PDF
+
+“书籍”页管理 `src/content/books/` 下的 `.md` / `.mdx` 文件与 `public/files/books/` 下的 PDF：
+
+- 书名、作者、简介、年份、标签、推荐、排序、更新日期与草稿状态
+- PDF 上传与替换，以及可选的书籍封面
+- 可选 Markdown / MDX 介绍正文
+- 删除时同时移除未被其他书籍共用的 PDF
+
+前台 `/books/` 自动展示所有已发布书籍，`/books/<slug>/` 使用浏览器内置 PDF 查看器在线嵌入，并提供新窗口打开与下载链接。新书和替换的 PDF 会使用随机文件名，不覆盖旧版本；编辑元数据或封面时保留原有 PDF。
+
+上传限制与校验：
+
+- 仅接受 `.pdf`，单个文件不超过 **25 MB**。
+- 同时校验 `%PDF-` 文件头与靠近文件末尾的 `%%EOF`，改后缀的伪文件会被拒绝。
+- PDF 路径只允许 `/files/books/<小写英文、数字、连字符>.pdf`。
+
 ### 图片
 
 - 支持 PNG、JPEG、WebP、AVIF、GIF，单张不超过 5 MB。
@@ -96,7 +115,8 @@
 - 头像写入 `public/images/profile/`。
 - 文章封面写入 `src/assets/posts/`，项目中保存相对路径 `../../assets/posts/...`。
 - 项目封面写入 `src/assets/projects/`，项目中保存相对路径 `../../assets/projects/...`。
-- 清空封面、删除文章或项目时不会自动删除旧图片，以免误删其他内容复用的资源；无用图片可以在 GitHub 中手动清理。
+- 书籍封面写入 `src/assets/books/`，项目中保存相对路径 `../../assets/books/...`。
+- 清空封面、删除文章或项目时不会自动删除旧图片，以免误删其他内容复用的资源；删除书籍时会清理未被其他书籍共用的 PDF，封面图片仍可在 GitHub 中手动清理。
 
 ## 保存、冲突与回滚
 
@@ -118,8 +138,11 @@
 - `src/content/about/about.mdx`
 - `src/content/posts/<slug>.md` / `.mdx`
 - `src/content/projects/<slug>.md` / `.mdx`
+- `src/content/books/<slug>.md` / `.mdx`
 - `src/assets/posts/<安全文件名>.*`
 - `src/assets/projects/<安全文件名>.*`
+- `src/assets/books/<安全文件名>.*`
+- `public/files/books/<安全文件名>.pdf`
 - `public/images/profile/<安全文件名>.*`
 
 后台不能修改 `.github/workflows/`、`package.json`、脚本或其他源码。

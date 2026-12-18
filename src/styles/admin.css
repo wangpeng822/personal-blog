@@ -1272,6 +1272,143 @@
   }
 }
 
+.adm-card--import {
+  border-color: color-mix(in srgb, var(--color-blue), transparent 62%);
+  background:
+    radial-gradient(circle at 92% 10%, rgba(67, 99, 255, 0.12), transparent 28%),
+    rgba(255, 255, 255, 0.86);
+}
+
+.adm-import-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.8rem;
+  align-items: center;
+}
+
+.adm-import-row__action {
+  padding-top: 1.15rem;
+}
+
+.adm-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.adm-pdf-upload {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px dashed #b9c1dd;
+  border-radius: 1rem;
+  background: rgba(243, 245, 252, 0.78);
+}
+
+.adm-pdf-upload strong {
+  display: block;
+  margin-bottom: 0.22rem;
+  font-size: 0.8rem;
+}
+
+.adm-pdf-upload p {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.65rem;
+  line-height: 1.55;
+}
+
+.adm-pdf-box {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.9rem;
+  align-items: start;
+  padding: 1rem;
+  border: 1px solid var(--color-line);
+  border-radius: 1rem;
+  background: #ffffff;
+}
+
+.adm-pdf-box--staged {
+  border-color: color-mix(in srgb, var(--color-lime), #6f7a24 38%);
+  background: #fbfde9;
+}
+
+.adm-pdf-box__icon {
+  display: grid;
+  width: 3.1rem;
+  height: 3.7rem;
+  place-items: center;
+  border-radius: 0.35rem 0.7rem 0.7rem 0.35rem;
+  background: var(--color-blue);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+}
+
+.adm-pdf-box--staged .adm-pdf-box__icon {
+  background: var(--color-lime);
+  color: var(--color-ink);
+}
+
+.adm-pdf-box__body {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.adm-pdf-box__body strong {
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.adm-pdf-box__body > span {
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: 0.57rem;
+  overflow-wrap: anywhere;
+}
+
+.adm-pdf-box__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.45rem;
+}
+
+.adm-pdf-box__links a {
+  color: var(--color-blue);
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.adm-pdf-empty {
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border-radius: 0.85rem;
+  background: var(--color-cream);
+  color: var(--color-muted);
+  font-size: 0.72rem;
+  line-height: 1.6;
+}
+
+.adm-code-textarea {
+  min-height: 22rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.7;
+}
+
 @media (max-width: 1080px) {
   .adm-layout {
     grid-template-columns: 1fr;
@@ -1283,7 +1420,7 @@
   }
 
   .adm-nav {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .adm-nav__item {
@@ -1336,7 +1473,7 @@
 
   .adm-nav {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .adm-nav__item {
@@ -1375,6 +1512,19 @@
   .adm-form-grid--two,
   .adm-form-grid--three {
     grid-template-columns: 1fr;
+  }
+
+  .adm-import-row {
+    grid-template-columns: 1fr;
+  }
+
+  .adm-import-row__action {
+    padding-top: 0;
+  }
+
+  .adm-pdf-upload {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .adm-field--wide {
@@ -1443,6 +1593,14 @@
 }
 
 @media (max-width: 430px) {
+  .adm-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .adm-pdf-box {
+    grid-template-columns: 1fr;
+  }
+
   .adm-btn {
     padding-inline: 0.85rem;
   }

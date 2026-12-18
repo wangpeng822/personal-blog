@@ -1,0 +1,553 @@
+---
+import type { GetStaticPaths } from 'astro';
+import {
+  getCollection,
+  render,
+  type CollectionEntry,
+} from 'astro:content';
+import BookCover from '../../components/BookCover.astro';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import { SITE } from '../../config/site';
+import { profile } from '../../data/profile';
+import { getVisibleBooks } from '../../lib/content';
+import { formatDate, toDateString } from '../../lib/text';
+import { absoluteUrl, withBase } from '../../lib/url';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+export const getStaticPaths = (async () => {
+  const books = getVisibleBooks(
+    await getCollection('books'),
+    import.meta.env.DEV,
+  );
+
+  return books.map((book, index) => ({
+    params: { slug: book.id },
+    props: {
+      book,
+      previous: books[index - 1],
+      next: books[index + 1],
+    },
+  }));
+}) satisfies GetStaticPaths;
+
+interface Props {
+  book: CollectionEntry<'books'>;
+  previous?: CollectionEntry<'books'>;
+  next?: CollectionEntry<'books'>;
+}
+
+const { book, previous, next } = Astro.props;
+const { Content } = await render(book);
+const { data } = book;
+const siteUrl = Astro.site ?? new URL('https://your-username.github.io');
+const bookUrl = new URL(withBase(`/books/${book.id}/`), siteUrl).toString();
+const pdfHref = withBase(data.pdf);
+const pdfUrl = new URL(pdfHref, siteUrl).toString();
+const hasIntro = Boolean(book.body && book.body.trim().length > 0);
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@type': 'Book',
+  name: data.title,
+  description: data.description,
+  url: bookUrl,
+  inLanguage: SITE.language,
+  bookFormat: 'https://schema.org/EBook',
+  author: {
+    '@type': 'Person',
+    name: data.author,
+  },
+  ...(data.updatedDate ? { dateModified: data.updatedDate.toISOString() } : {}),
+  ...(data.cover ? { image: absoluteUrl(data.cover.src, siteUrl) } : {}),
+  encoding: {
+    '@type': 'MediaObject',
+    contentUrl: pdfUrl,
+    encodingFormat: 'application/pdf',
+  },
+  isPartOf: {
+    '@type': 'WebSite',
+    name: SITE.name,
+    url: absoluteUrl('/', siteUrl),
+  },
+};
+---
+
+<BaseLayout
+  title={data.title}
+  description={data.description}
+  image={data.cover ? absoluteUrl(data.cover.src, siteUrl) : undefined}
+  imageAlt={`${data.title} 书籍封面`}
+  structuredData={structuredData}
+  bodyClass="book-detail-page"
+>
+  <article class="book-article">
+    <header class="book-hero container">
+      <Breadcrumbs
+        items={[
+          { label: '首页', href: withBase('/') },
+          { label: '书籍', href: withBase('/books/') },
+          { label: data.title },
+        ]}
+      />
+
+      <div class="book-hero__grid">
+        <div class="book-hero__copy">
+          <div class="book-hero__meta">
+            <span>PDF EDITION</span>
+            <span>{data.year}</span>
+            {data.featured && <span>编辑推荐</span>}
+          </div>
+          <h1>{data.title}</h1>
+          <p class="book-hero__author">✍️ {data.author}</p>
+          <p class="book-hero__summary">{data.description}</p>
+
+          {
+            data.tags.length > 0 && (
+              <ul class="tag-list book-hero__tags">
+                {data.tags.map((tag) => <li><span class="tag-pill">{tag}</span></li>)}
+              </ul>
+            )
+          }
+
+          <div class="book-hero__actions">
+            <a class="button button--primary" href="#reader">
+              开始阅读 <span class="button__arrow" aria-hidden="true">↓</span>
+            </a>
+            <a
+              class="button button--ghost"
+              href={pdfHref}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              新窗口打开 PDF <span class="button__arrow" aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="book-hero__cover">
+          <BookCover
+            slug={book.id}
+            title={data.title}
+            author={data.author}
+            year={data.year}
+            tags={data.tags}
+            cover={data.cover}
+            size="feature"
+          />
+        </div>
+      </div>
+    </header>
+
+    <section class="book-info container" aria-label="书籍介绍">
+      <div class="book-info__main">
+        <p class="eyebrow">ABOUT THE BOOK / 内容简介</p>
+        {
+          hasIntro ? (
+            <div class="prose">
+              <Content />
+            </div>
+          ) : (
+            <p class="book-info__fallback">{data.description}</p>
+          )
+        }
+      </div>
+      <aside class="book-info__facts" aria-label="书籍档案">
+        <p class="book-info__label">BOOK FILE / 书籍档案</p>
+        <dl>
+          <div><dt>作者</dt><dd>{data.author}</dd></div>
+          <div><dt>年份</dt><dd>{data.year}</dd></div>
+          {
+            data.updatedDate && (
+              <div>
+                <dt>更新</dt>
+                <dd><time datetime={toDateString(data.updatedDate)}>{formatDate(data.updatedDate)}</time></dd>
+              </div>
+            )
+          }
+          <div><dt>格式</dt><dd>PDF</dd></div>
+          <div><dt>发布者</dt><dd>{profile.name}</dd></div>
+        </dl>
+      </aside>
+    </section>
+
+    <section class="book-reader container" id="reader" aria-labelledby="reader-title">
+      <div class="book-reader__head">
+        <div>
+          <p class="eyebrow">READER / 在线阅读</p>
+          <h2 id="reader-title">现在开始阅读</h2>
+          <p>页面内已嵌入 PDF；如果移动端未显示，可使用右上角按钮在新窗口打开。</p>
+        </div>
+        <a
+          class="button button--primary"
+          href={pdfHref}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          全屏阅读 <span class="button__arrow" aria-hidden="true">↗</span>
+        </a>
+      </div>
+
+      <div class="book-reader__frame">
+        <iframe
+          src={pdfHref}
+          title={`${data.title} PDF 在线阅读`}
+          loading="lazy"
+          allowfullscreen
+        ></iframe>
+      </div>
+
+      <p class="book-reader__fallback">
+        阅读器没有加载？
+        <a href={pdfHref} target="_blank" rel="noopener noreferrer">直接打开 PDF ↗</a>
+        <span aria-hidden="true">·</span>
+        <a href={pdfHref} download>下载 PDF</a>
+      </p>
+    </section>
+
+    <nav class="book-pager container" aria-label="其他书籍">
+      <a class="button button--ghost button--small" href={withBase('/books/')}>
+        <span aria-hidden="true">←</span> 返回书架
+      </a>
+      <div class="book-pager__links">
+        {
+          previous && (
+            <a class="book-pager__link" href={withBase(`/books/${previous.id}/`)}>
+              <span>← 上一本</span>
+              <strong>{previous.data.title}</strong>
+            </a>
+          )
+        }
+        {
+          next && (
+            <a class="book-pager__link book-pager__link--next" href={withBase(`/books/${next.id}/`)}>
+              <span>下一本 →</span>
+              <strong>{next.data.title}</strong>
+            </a>
+          )
+        }
+      </div>
+    </nav>
+  </article>
+</BaseLayout>
+
+<style>
+  .book-hero {
+    padding-top: clamp(2rem, 5vw, 3.5rem);
+  }
+
+  .book-hero__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(240px, 0.65fr);
+    gap: clamp(2.2rem, 6vw, 5.5rem);
+    align-items: center;
+    padding-top: clamp(1.8rem, 4vw, 3rem);
+  }
+
+  .book-hero__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-bottom: 1.15rem;
+    font-family: var(--font-mono);
+    font-size: 0.61rem;
+    font-weight: 800;
+    letter-spacing: 0.07em;
+  }
+
+  .book-hero__meta span {
+    padding: 0.34rem 0.62rem;
+    border: 1px solid var(--color-line);
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.66);
+    color: var(--color-muted);
+  }
+
+  .book-hero__meta span:first-child {
+    border-color: var(--color-blue);
+    background: var(--color-blue);
+    color: #ffffff;
+  }
+
+  .book-hero__meta span:last-child:not(:first-child) {
+    border-color: var(--color-lime);
+    background: var(--color-lime);
+    color: var(--color-ink);
+  }
+
+  .book-hero h1 {
+    margin: 0 0 0.8rem;
+    font-family: var(--font-display);
+    font-size: clamp(2.6rem, 6vw, 5.2rem);
+    font-weight: 900;
+    letter-spacing: -0.07em;
+    line-height: 0.98;
+    text-wrap: balance;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  .book-hero__author {
+    margin: 0 0 1.15rem;
+    color: var(--color-blue);
+    font-size: 0.86rem;
+    font-weight: 800;
+  }
+
+  .book-hero__summary {
+    max-width: 42rem;
+    margin: 0 0 1.2rem;
+    color: var(--color-muted);
+    font-size: clamp(0.96rem, 1.6vw, 1.08rem);
+    line-height: 1.85;
+  }
+
+  .book-hero__tags {
+    margin-bottom: 1.6rem;
+  }
+
+  .book-hero__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+  }
+
+  .book-hero__cover {
+    width: min(100%, 21rem);
+    margin-inline: auto;
+  }
+
+  .book-info {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(230px, 280px);
+    gap: clamp(2rem, 5vw, 4rem);
+    align-items: start;
+    padding-top: clamp(3rem, 6vw, 5rem);
+  }
+
+  .book-info__main {
+    min-width: 0;
+  }
+
+  .book-info__fallback {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: 0.95rem;
+    line-height: 1.9;
+  }
+
+  .book-info__facts {
+    padding: 1.3rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: rgba(255, 255, 255, 0.7);
+  }
+
+  .book-info__label {
+    margin: 0 0 0.9rem;
+    color: var(--color-blue);
+    font-family: var(--font-mono);
+    font-size: 0.59rem;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+  }
+
+  .book-info__facts dl {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+  }
+
+  .book-info__facts dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .book-info__facts dl div:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .book-info__facts dt {
+    color: var(--color-muted);
+    font-size: 0.7rem;
+  }
+
+  .book-info__facts dd {
+    margin: 0;
+    font-size: 0.76rem;
+    font-weight: 750;
+    text-align: right;
+  }
+
+  .book-reader {
+    margin-top: var(--section-space);
+    padding: 1.25rem;
+    border-radius: var(--radius-xl);
+    background: var(--color-ink);
+    color: #ffffff;
+  }
+
+  .book-reader__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.2rem;
+    padding: 0.6rem 0.5rem 1.35rem;
+  }
+
+  .book-reader__head .eyebrow {
+    color: var(--color-lime);
+  }
+
+  .book-reader__head h2 {
+    margin: 0 0 0.35rem;
+    font-family: var(--font-display);
+    font-size: clamp(1.9rem, 3.8vw, 2.8rem);
+    font-weight: 900;
+    letter-spacing: -0.045em;
+    line-height: 1.08;
+  }
+
+  .book-reader__head p:last-child {
+    margin: 0;
+    color: #aeb7c8;
+    font-size: 0.8rem;
+    line-height: 1.65;
+  }
+
+  .book-reader__frame {
+    height: clamp(34rem, 82vh, 58rem);
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: var(--radius-lg);
+    background: #e9e8e2;
+  }
+
+  .book-reader__frame iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+
+  .book-reader__fallback {
+    margin: 0.85rem 0 0.25rem;
+    color: #aeb7c8;
+    font-size: 0.75rem;
+    text-align: center;
+  }
+
+  .book-reader__fallback a {
+    color: var(--color-lime);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .book-reader__fallback span {
+    margin-inline: 0.45rem;
+  }
+
+  .book-pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.2rem;
+    margin-top: clamp(2rem, 5vw, 3.5rem);
+    padding-top: 1.6rem;
+    border-top: 1px solid var(--color-line);
+  }
+
+  .book-pager__links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.7rem;
+  }
+
+  .book-pager__link {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 11rem;
+    padding: 0.75rem 0.95rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    background: rgba(255, 255, 255, 0.58);
+    transition:
+      border-color var(--transition-fast),
+      background-color var(--transition-fast);
+  }
+
+  .book-pager__link:hover {
+    border-color: var(--color-blue);
+    background: #ffffff;
+  }
+
+  .book-pager__link--next {
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  .book-pager__link span {
+    color: var(--color-blue);
+    font-family: var(--font-mono);
+    font-size: 0.59rem;
+    font-weight: 750;
+  }
+
+  .book-pager__link strong {
+    font-size: 0.8rem;
+  }
+
+  @media (max-width: 900px) {
+    .book-hero__grid,
+    .book-info {
+      grid-template-columns: 1fr;
+    }
+
+    .book-hero__cover {
+      max-width: 18rem;
+      margin-left: 0;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .book-hero h1 {
+      font-size: clamp(2.25rem, 11vw, 3.4rem);
+    }
+
+    .book-reader {
+      padding: 0.75rem;
+      border-radius: var(--radius-lg);
+    }
+
+    .book-reader__head {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .book-reader__frame {
+      height: 68vh;
+      min-height: 28rem;
+    }
+
+    .book-pager {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .book-pager__links {
+      justify-content: flex-start;
+      width: 100%;
+    }
+
+    .book-pager__link {
+      min-width: 0;
+      flex: 1;
+    }
+  }
+</style>

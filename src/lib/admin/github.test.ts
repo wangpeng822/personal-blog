@@ -8,6 +8,7 @@ import {
 } from './github';
 import {
   ABOUT_PATH,
+  BOOKS_DIRECTORY,
   POSTS_DIRECTORY,
   PROFILE_PATH,
   PROJECTS_DIRECTORY,
@@ -273,6 +274,8 @@ function baseFiles(): Record<string, string> {
       '---\ntitle: Old\ndescription: old description text\npubDate: 2026-01-01\ntags: [Test]\n---\n\nOld body\n',
     [`${PROJECTS_DIRECTORY}/atlas.mdx`]:
       '---\ntitle: Atlas\nsummary: old project summary text\ntype: product\nyear: 2025\nrole: Dev\nstatus: live\nstack: [TS]\n---\n\nProject body\n',
+    [`${BOOKS_DIRECTORY}/guide.mdx`]:
+      '---\ntitle: Guide\nauthor: Tester\ndescription: old book description text\nyear: 2026\ntags: [Java]\npdf: /files/books/guide.pdf\n---\n\nBook intro\n',
     'README.md': '# Repo',
   };
 }
@@ -304,6 +307,7 @@ describe('GitHubClient connection', () => {
     });
     expect([...repo.files.keys()].sort()).toEqual([
       ABOUT_PATH,
+      `${BOOKS_DIRECTORY}/guide.mdx`,
       PROFILE_PATH,
       `${POSTS_DIRECTORY}/old-post.mdx`,
       `${PROJECTS_DIRECTORY}/atlas.mdx`,
@@ -581,6 +585,42 @@ describe('GitHubClient atomic commits', () => {
         'content(admin): 类型不匹配',
       ),
     ).rejects.toMatchObject({ code: 'VALIDATION' });
+  });
+
+  it('commits a book metadata file and PDF as one atomic binary change', async () => {
+    const mock = createMockGitHub({ files: baseFiles() });
+    const client = makeClient(mock);
+    await client.connect();
+    const bookPath = `${BOOKS_DIRECTORY}/new-book.mdx`;
+    const pdfPath = 'public/files/books/new-book.pdf';
+    const pdfBytes = new TextEncoder().encode('%PDF-1.7\n%%EOF\n');
+
+    const result = await client.commit(
+      [
+        {
+          action: 'put',
+          path: bookPath,
+          content: '---\ntitle: 新书\n---\n',
+          expectedSha: null,
+        },
+        {
+          action: 'put',
+          path: pdfPath,
+          content: pdfBytes,
+          expectedSha: null,
+        },
+      ],
+      'content(admin): 新建书籍「新书」',
+    );
+
+    expect(result.files.has(bookPath)).toBe(true);
+    expect(mock.files.has(pdfPath)).toBe(true);
+    expect(mock.files.get(pdfPath)?.content).toEqual(pdfBytes);
+    expect(
+      mock.calls.filter(
+        (call) => call.method === 'POST' && call.path.endsWith('/git/commits'),
+      ),
+    ).toHaveLength(1);
   });
 });
 

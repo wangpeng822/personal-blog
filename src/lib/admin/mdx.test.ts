@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   FrontmatterError,
+  getBookExtraFields,
   getPostExtraFields,
   parseMarkdownDocument,
   serializeMarkdownDocument,
@@ -88,6 +89,20 @@ featured: true
     expect(extra).toEqual({
       canonical: 'https://example.com/post',
       custom: { nested: true },
+    });
+  });
+
+  it('preserves unknown fields on book documents', () => {
+    expect(
+      getBookExtraFields({
+        title: '后端笔记',
+        pdf: '/files/books/backend-notes.pdf',
+        isbn: '978-0-00-000000-0',
+        edition: 2,
+      }),
+    ).toEqual({
+      isbn: '978-0-00-000000-0',
+      edition: 2,
     });
   });
 });

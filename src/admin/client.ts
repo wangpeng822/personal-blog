@@ -13,11 +13,17 @@ import {
   getErrorMessage,
 } from '../lib/admin/github';
 import {
+  buildBookPdfLocation,
+  prepareBookPdf,
+} from '../lib/admin/files';
+import { fetchGitHubProjectDetails } from '../lib/admin/git-import';
+import {
   buildImageLocation,
   prepareRasterImage,
   type ImageUploadKind,
 } from '../lib/admin/images';
 import {
+  getBookExtraFields,
   getPostExtraFields,
   getProjectExtraFields,
   parseMarkdownDocument,
@@ -25,6 +31,7 @@ import {
 } from '../lib/admin/mdx';
 import {
   ABOUT_PATH,
+  BOOKS_DIRECTORY,
   CONTENT_PATH_PATTERN,
   POSTS_DIRECTORY,
   PROFILE_PATH,
@@ -33,6 +40,7 @@ import {
 } from '../lib/admin/paths';
 import type {
   AboutData,
+  BookData,
   CommitChange,
   CommitResult,
   ContentEntry,
@@ -53,13 +61,14 @@ import {
   parseListInput,
   suggestAsciiSlug,
   validateAboutData,
+  validateBookData,
   validateConnectionInput,
   validatePostData,
   validateProfileData,
   validateProjectData,
 } from '../lib/admin/validation';
 
-type AdminTab = 'profile' | 'posts' | 'projects';
+type AdminTab = 'profile' | 'posts' | 'projects' | 'books';
 
 interface AboutState {
   data: AboutData;
@@ -74,6 +83,7 @@ interface HydratedState {
   about: AboutState;
   posts: Array<ContentEntry<PostData>>;
   projects: Array<ContentEntry<ProjectData>>;
+  books: Array<ContentEntry<BookData>>;
 }
 
 interface EditorBase<T> {
@@ -96,7 +106,11 @@ interface ProjectEditor extends EditorBase<ProjectData> {
   kind: 'project';
 }
 
-type ContentEditor = PostEditor | ProjectEditor;
+interface BookEditor extends EditorBase<BookData> {
+  kind: 'book';
+}
+
+type ContentEditor = PostEditor | ProjectEditor | BookEditor;
 
 interface StagedImage {
   slot: string;
@@ -106,6 +120,15 @@ interface StagedImage {
   bytes: Uint8Array;
   previewUrl: string;
   originalName: string;
+}
+
+interface StagedBookPdf {
+  repositoryPath: string;
+  referencePath: string;
+  bytes: Uint8Array;
+  previewUrl: string;
+  originalName: string;
+  size: number;
 }
 
 interface AppState {
@@ -121,13 +144,17 @@ interface AppState {
   aboutOriginal: { title: string; body: string };
   posts: Array<ContentEntry<PostData>>;
   projects: Array<ContentEntry<ProjectData>>;
+  books: Array<ContentEntry<BookData>>;
   editor: ContentEditor | null;
   stagedImages: Map<string, StagedImage>;
+  stagedBookPdf: StagedBookPdf | null;
   previewOverrides: Map<string, string>;
   postsQuery: string;
   postsStatus: 'all' | 'published' | 'draft';
   projectsQuery: string;
   projectsStatus: 'all' | 'published' | 'draft';
+  booksQuery: string;
+  booksStatus: 'all' | 'published' | 'draft';
   busy: boolean;
 }
 
@@ -198,13 +225,17 @@ const state: AppState = {
   aboutOriginal: { title: '', body: '' },
   posts: [],
   projects: [],
+  books: [],
   editor: null,
   stagedImages: new Map(),
+  stagedBookPdf: null,
   previewOverrides: new Map(),
   postsQuery: '',
   postsStatus: 'all',
   projectsQuery: '',
   projectsStatus: 'all',
+  booksQuery: '',
+  booksStatus: 'all',
   busy: false,
 };
 
@@ -286,6 +317,7 @@ function normalizeLoadedData(files: Map<string, { content: string }>): HydratedS
 
   const posts: Array<ContentEntry<PostData>> = [];
   const projects: Array<ContentEntry<ProjectData>> = [];
+  const books: Array<ContentEntry<BookData>> = [];
 
   for (const [path, file] of files) {
     const match = CONTENT_PATH_PATTERN.exec(path);
@@ -307,7 +339,7 @@ function normalizeLoadedData(files: Map<string, { content: string }>): HydratedS
           source: file.content,
           extra: getPostExtraFields(document.data),
         });
-      } else {
+      } else if (match[1] === 'projects') {
         const data = validateProjectData(document.data);
         projects.push({
           path,
@@ -316,6 +348,16 @@ function normalizeLoadedData(files: Map<string, { content: string }>): HydratedS
           body: document.body,
           source: file.content,
           extra: getProjectExtraFields(document.data),
+        });
+      } else {
+        const data = validateBookData(document.data);
+        books.push({
+          path,
+          format: match[3] as 'md' | 'mdx',
+          data,
+          body: document.body,
+          source: file.content,
+          extra: getBookExtraFields(document.data),
         });
       }
     } catch (error) {
@@ -329,6 +371,7 @@ function normalizeLoadedData(files: Map<string, { content: string }>): HydratedS
       left.data.title.localeCompare(right.data.title, 'zh-CN'),
   );
   projects.sort(compareProjects);
+  books.sort(compareBooks);
 
   return {
     profile,
@@ -339,6 +382,7 @@ function normalizeLoadedData(files: Map<string, { content: string }>): HydratedS
     about,
     posts,
     projects,
+    books,
   };
 }
 
@@ -363,11 +407,33 @@ function compareProjects(
   );
 }
 
+function compareBooks(
+  left: ContentEntry<BookData>,
+  right: ContentEntry<BookData>,
+): number {
+  if (left.data.featured !== right.data.featured) {
+    return left.data.featured ? -1 : 1;
+  }
+
+  const leftOrder = left.data.order ?? 999;
+  const rightOrder = right.data.order ?? 999;
+
+  if (leftOrder !== rightOrder) {
+    return leftOrder - rightOrder;
+  }
+
+  return (
+    right.data.year.localeCompare(left.data.year) ||
+    left.data.title.localeCompare(right.data.title, 'zh-CN')
+  );
+}
+
 function hasUnsavedWork(): boolean {
   return (
     state.profileDirty ||
     Boolean(state.editor?.dirty) ||
-    state.stagedImages.size > 0
+    state.stagedImages.size > 0 ||
+    Boolean(state.stagedBookPdf)
   );
 }
 
@@ -390,6 +456,7 @@ function markEditorDirty(editor: ContentEditor): void {
 function updateShellMeta(): void {
   const postCount = document.getElementById('nav-post-count');
   const projectCount = document.getElementById('nav-project-count');
+  const bookCount = document.getElementById('nav-book-count');
   const repoLabel = document.getElementById('admin-repo-label');
 
   if (postCount) {
@@ -398,6 +465,10 @@ function updateShellMeta(): void {
 
   if (projectCount) {
     projectCount.textContent = String(state.projects.length);
+  }
+
+  if (bookCount) {
+    bookCount.textContent = String(state.books.length);
   }
 
   if (repoLabel && state.repo) {
@@ -551,10 +622,26 @@ function discardStagedImage(slot: string, keepPreview = false): void {
   }
 }
 
+function discardStagedBookPdf(): void {
+  if (!state.stagedBookPdf) {
+    return;
+  }
+
+  URL.revokeObjectURL(state.stagedBookPdf.previewUrl);
+  state.stagedBookPdf = null;
+}
+
+function discardContentStaging(): void {
+  discardStagedImage('content-cover');
+  discardStagedBookPdf();
+}
+
 function discardAllStagedImages(keepProfilePreview = false): void {
   for (const slot of [...state.stagedImages.keys()]) {
     discardStagedImage(slot, keepProfilePreview && slot === 'profile-avatar');
   }
+
+  discardStagedBookPdf();
 }
 
 function bytesToBlob(bytes: Uint8Array): Blob {
@@ -592,6 +679,34 @@ async function stageImage(
     originalName: file.name,
   };
   state.stagedImages.set(slot, staged);
+  return staged;
+}
+
+function bytesToPdfBlob(bytes: Uint8Array): Blob {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return new Blob([buffer], { type: 'application/pdf' });
+}
+
+async function stageBookPdf(file: File): Promise<StagedBookPdf> {
+  const prepared = await prepareBookPdf(file);
+  const randomPart =
+    typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/[^a-zA-Z0-9]/g, '').slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+  const nonce = `${Date.now().toString(36)}-${randomPart}`;
+  const location = buildBookPdfLocation(file.name, nonce);
+
+  discardStagedBookPdf();
+  const staged: StagedBookPdf = {
+    repositoryPath: location.repositoryPath,
+    referencePath: location.referencePath,
+    bytes: prepared.bytes,
+    previewUrl: URL.createObjectURL(bytesToPdfBlob(prepared.bytes)),
+    originalName: file.name,
+    size: file.size,
+  };
+  state.stagedBookPdf = staged;
   return staged;
 }
 
@@ -641,6 +756,7 @@ function applyHydratedData(
 
   state.posts = hydrated.posts;
   state.projects = hydrated.projects;
+  state.books = hydrated.books;
 }
 
 function handleCommitSuccess(
@@ -679,7 +795,7 @@ function handleCommitSuccess(
     state.profileDirty = false;
     applyHydratedData(hydrated, false);
   } else {
-    discardStagedImage('content-cover');
+    discardContentStaging();
     state.editor = null;
     applyHydratedData(hydrated, state.profileDirty);
   }
@@ -879,6 +995,8 @@ async function activateSession(
   state.postsStatus = 'all';
   state.projectsQuery = '';
   state.projectsStatus = 'all';
+  state.booksQuery = '';
+  state.booksStatus = 'all';
   applyHydratedData(hydrated, false);
   state.aboutOriginal = {
     title: hydrated.about.data.title,
@@ -916,7 +1034,7 @@ function renderShell(): void {
   refreshButton.addEventListener('click', () => {
     if (
       hasUnsavedWork() &&
-      !window.confirm('刷新会丢弃尚未提交的修改和待上传图片，确定继续吗？')
+      !window.confirm('刷新会丢弃尚未提交的修改和待上传文件，确定继续吗？')
     ) {
       return;
     }
@@ -992,6 +1110,7 @@ function renderShell(): void {
     { tab: 'profile', label: '个人资料', note: '资料 · 关于页 · 头像', icon: '01' },
     { tab: 'posts', label: '文章', note: 'Markdown / MDX', icon: '02' },
     { tab: 'projects', label: '开源与项目', note: '作品集内容', icon: '03' },
+    { tab: 'books', label: '书籍', note: 'PDF 与在线阅读', icon: '04' },
   ];
   const sidebar = el(
     'aside',
@@ -1017,6 +1136,8 @@ function renderShell(): void {
             ? el('span', { className: 'adm-nav__count', text: String(state.posts.length), attrs: { id: 'nav-post-count' } })
             : item.tab === 'projects'
               ? el('span', { className: 'adm-nav__count', text: String(state.projects.length), attrs: { id: 'nav-project-count' } })
+              : item.tab === 'books'
+                ? el('span', { className: 'adm-nav__count', text: String(state.books.length), attrs: { id: 'nav-book-count' } })
               : el('span', { className: 'adm-nav__arrow', text: '→', attrs: { 'aria-hidden': 'true' } }),
         );
         button.addEventListener('click', () => switchTab(item.tab));
@@ -1068,6 +1189,7 @@ function logout(): void {
   state.profileDirty = false;
   state.posts = [];
   state.projects = [];
+  state.books = [];
   state.editor = null;
   state.busy = false;
   renderLogin();
@@ -1085,7 +1207,7 @@ function switchTab(tab: AdminTab): void {
   }
 
   if (state.editor) {
-    discardStagedImage('content-cover');
+    discardContentStaging();
     state.editor = null;
   }
 
@@ -1108,10 +1230,16 @@ function renderActiveTab(): void {
     } else {
       renderPostsView(workspace);
     }
-  } else if (state.editor?.kind === 'project') {
-    renderProjectEditor(workspace, state.editor);
+  } else if (state.activeTab === 'projects') {
+    if (state.editor?.kind === 'project') {
+      renderProjectEditor(workspace, state.editor);
+    } else {
+      renderProjectsView(workspace);
+    }
+  } else if (state.editor?.kind === 'book') {
+    renderBookEditor(workspace, state.editor);
   } else {
-    renderProjectsView(workspace);
+    renderBooksView(workspace);
   }
 }
 
@@ -1147,7 +1275,7 @@ function closeEditor(): void {
     return;
   }
 
-  discardStagedImage('content-cover');
+  discardContentStaging();
   state.editor = null;
   renderActiveTab();
   updateDirtyIndicators();
@@ -1691,13 +1819,16 @@ function effectiveSlugFromPath(path: string): string {
 }
 
 function effectiveEntrySlug(
-  entry: ContentEntry<PostData> | ContentEntry<ProjectData>,
+  entry:
+    | ContentEntry<PostData>
+    | ContentEntry<ProjectData>
+    | ContentEntry<BookData>,
 ): string {
   return entry.data.slug?.trim() || effectiveSlugFromPath(entry.path);
 }
 
 function assertSlugAvailable(
-  kind: 'post' | 'project',
+  kind: 'post' | 'project' | 'book',
   slug: string,
   excludedPath: string | null = null,
 ): void {
@@ -1705,9 +1836,20 @@ function assertSlugAvailable(
     throw new Error('仓库尚未连接。');
   }
 
-  const entries: Array<ContentEntry<PostData> | ContentEntry<ProjectData>> =
-    kind === 'post' ? state.posts : state.projects;
-  const directory = kind === 'post' ? POSTS_DIRECTORY : PROJECTS_DIRECTORY;
+  const entries: Array<
+    ContentEntry<PostData> | ContentEntry<ProjectData> | ContentEntry<BookData>
+  > =
+    kind === 'post'
+      ? state.posts
+      : kind === 'project'
+        ? state.projects
+        : state.books;
+  const directory =
+    kind === 'post'
+      ? POSTS_DIRECTORY
+      : kind === 'project'
+        ? PROJECTS_DIRECTORY
+        : BOOKS_DIRECTORY;
   const duplicateEntry = entries.some(
     (entry) =>
       entry.path !== excludedPath && effectiveEntrySlug(entry) === slug,
@@ -1720,7 +1862,7 @@ function assertSlugAvailable(
     throw new ValidationError([
       {
         field: 'slug',
-        message: `slug “${slug}” 已被其他${kind === 'post' ? '文章' : '项目'}占用，请换一个`,
+        message: `slug “${slug}” 已被其他${kind === 'post' ? '文章' : kind === 'project' ? '项目' : '书籍'}占用，请换一个`,
       },
     ]);
   }
@@ -1728,7 +1870,7 @@ function assertSlugAvailable(
 
 function createCoverEditor(
   editor: ContentEditor,
-  uploadKind: 'post-cover' | 'project-cover',
+  uploadKind: 'post-cover' | 'project-cover' | 'book-cover',
   label: string,
 ): HTMLElement {
   const staged = state.stagedImages.get('content-cover');
@@ -1860,7 +2002,7 @@ function openNewPostEditor(): void {
     return;
   }
 
-  discardStagedImage('content-cover');
+  discardContentStaging();
   const data: PostData = {
     title: '',
     description: '',
@@ -1889,7 +2031,7 @@ function openPostEditor(entry: ContentEntry<PostData>): void {
     return;
   }
 
-  discardStagedImage('content-cover');
+  discardContentStaging();
   state.editor = {
     kind: 'post',
     mode: 'edit',
@@ -2171,12 +2313,25 @@ function renderPostEditor(container: HTMLElement, editor: PostEditor): void {
 }
 
 async function deleteContentEntry(
-  kind: 'post' | 'project',
-  entry: ContentEntry<PostData> | ContentEntry<ProjectData>,
+  kind: 'post' | 'project' | 'book',
+  entry:
+    | ContentEntry<PostData>
+    | ContentEntry<ProjectData>
+    | ContentEntry<BookData>,
 ): Promise<void> {
-  const noun = kind === 'post' ? '文章' : '项目';
+  const noun = kind === 'post' ? '文章' : kind === 'project' ? '项目' : '书籍';
+  const book = kind === 'book' ? (entry as ContentEntry<BookData>) : null;
+  const pdfShared = book
+    ? state.books.some(
+        (item) => item.path !== entry.path && item.data.pdf === book.data.pdf,
+      )
+    : false;
   const confirmed = window.confirm(
-    `确定删除${noun}「${entry.data.title}」吗？\n\n这会直接向 GitHub 提交一次删除，公开页面将在 Actions 完成后移除。需要时可在 GitHub 提交历史中恢复。`,
+    `确定删除${noun}「${entry.data.title}」吗？\n\n${
+      book && !pdfShared
+        ? '对应的 PDF 文件也会一并从仓库删除。'
+        : ''
+    }这会直接向 GitHub 提交一次删除，公开页面将在 Actions 完成后移除。需要时可在 GitHub 提交历史中恢复。`,
   );
 
   if (!confirmed) {
@@ -2191,8 +2346,25 @@ async function deleteContentEntry(
       throw new Error('文件已不存在，请刷新仓库。');
     }
 
+    const changes: CommitChange[] = [
+      { action: 'delete', path: entry.path, expectedSha: sha },
+    ];
+
+    if (book && !pdfShared) {
+      const pdfRepositoryPath = `public${book.data.pdf}`;
+      const pdfSha = app.client.getBlobSha(pdfRepositoryPath);
+
+      if (pdfSha) {
+        changes.push({
+          action: 'delete',
+          path: pdfRepositoryPath,
+          expectedSha: pdfSha,
+        });
+      }
+    }
+
     const result = await app.client.commit(
-      [{ action: 'delete', path: entry.path, expectedSha: sha }],
+      changes,
       `content(admin): 删除${noun}「${entry.data.title}」`,
     );
     handleCommitSuccess(
@@ -2338,7 +2510,7 @@ function openNewProjectEditor(): void {
     return;
   }
 
-  discardStagedImage('content-cover');
+  discardContentStaging();
   const data: ProjectData = {
     title: '',
     summary: '',
@@ -2373,7 +2545,7 @@ function openProjectEditor(entry: ContentEntry<ProjectData>): void {
     return;
   }
 
-  discardStagedImage('content-cover');
+  discardContentStaging();
   state.editor = {
     kind: 'project',
     mode: 'edit',
@@ -2490,6 +2662,70 @@ function renderProjectEditor(
 ): void {
   const form = el('form', { className: 'adm-form' });
   const data = editor.data;
+
+  let importCard: HTMLElement | null = null;
+
+  if (editor.mode === 'new') {
+    const importUrlInput = textInput('', {
+      type: 'url',
+      placeholder: 'https://github.com/owner/repository',
+    });
+    const importButton = actionButton('读取 GitHub 详情', 'primary', {
+      icon: '↗',
+    });
+    importButton.classList.add('js-admin-action');
+    importButton.addEventListener('click', () => {
+      const repositoryUrl = importUrlInput.value.trim();
+
+      if (!repositoryUrl) {
+        showNotice('请先粘贴 GitHub 仓库链接。', 'error');
+        importUrlInput.focus();
+        return;
+      }
+
+      void perform('正在读取 GitHub 项目详情…', async () => {
+        const imported = await fetchGitHubProjectDetails(repositoryUrl);
+        editor.data = {
+          ...imported.data,
+          ...(editor.data.cover ? { cover: editor.data.cover } : {}),
+        };
+        editor.body = imported.body;
+        editor.extra = {};
+
+        if (!editor.slugTouched) {
+          editor.slug = suggestAsciiSlug(
+            imported.data.title,
+            'project',
+            todayString(),
+          );
+        }
+
+        editor.dirty = true;
+        updateDirtyIndicators();
+        renderActiveTab();
+        showNotice(
+          '已从 GitHub 读取项目信息并填入表单；默认保存为草稿，请确认内容后点击“提交到 GitHub”。',
+          'success',
+        );
+      });
+    });
+
+    importCard = card(
+      '从 Git 链接快速新增',
+      '粘贴公开 GitHub 仓库地址，自动填写项目名称、简介、技术栈、仓库链接、年份和基础亮点；支持 HTTPS 与 SSH 格式。',
+      [
+        el(
+          'div',
+          { className: 'adm-import-row' },
+          field('GitHub 仓库链接', importUrlInput, {
+            hint: '例如 https://github.com/wangpeng822/personal-blog 或 git@github.com:owner/repo.git。',
+          }),
+          el('div', { className: 'adm-import-row__action' }, importButton),
+        ),
+      ],
+      { eyebrow: 'GIT IMPORT / 00', className: 'adm-card--import' },
+    );
+  }
 
   const titleInput = textInput(data.title, { placeholder: '项目名称' });
   titleInput.addEventListener('input', () => {
@@ -2753,7 +2989,14 @@ function renderProjectEditor(
     { eyebrow: 'CONTENT / 05', className: 'adm-card--wide' },
   );
 
-  form.append(coreCard, linksCard, listsCard, coverCard, bodyCard);
+  form.append(
+    ...(importCard ? [importCard] : []),
+    coreCard,
+    linksCard,
+    listsCard,
+    coverCard,
+    bodyCard,
+  );
   makeEditorShell(container, {
     eyebrow: editor.mode === 'new' ? 'NEW PROJECT' : 'EDIT PROJECT',
     title: editor.mode === 'new' ? '新建项目' : `编辑：${data.title || '未命名项目'}`,
@@ -2887,6 +3130,640 @@ function renderProjectsView(container: HTMLElement): void {
         'WORKS / PROJECTS',
         '开源与项目',
         '用同一套字段管理产品、开源仓库、实验与合作项目。修改后作品集会在 Actions 完成后热更新。',
+        [newButton],
+      ),
+      el(
+        'div',
+        { className: 'adm-filter-bar' },
+        el('label', { className: 'adm-filter-bar__search' }, searchInput),
+        el('label', { className: 'adm-filter-bar__select' }, statusSelect),
+      ),
+      listHost,
+    ),
+  );
+  renderList();
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+  }
+
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function openNewBookEditor(): void {
+  discardContentStaging();
+  const data: BookData = {
+    title: '',
+    author: state.profile?.name ?? '',
+    description: '',
+    year: todayString().slice(0, 4),
+    tags: [],
+    pdf: '',
+    featured: false,
+    draft: true,
+  };
+
+  state.editor = {
+    kind: 'book',
+    mode: 'new',
+    originalPath: null,
+    originalSource: '',
+    slug: '',
+    slugTouched: false,
+    data,
+    body: '',
+    extra: {},
+    dirty: false,
+  };
+  renderActiveTab();
+}
+
+function openBookEditor(entry: ContentEntry<BookData>): void {
+  discardContentStaging();
+  state.editor = {
+    kind: 'book',
+    mode: 'edit',
+    originalPath: entry.path,
+    originalSource: entry.source,
+    slug: effectiveEntrySlug(entry),
+    slugTouched: true,
+    data: clone(entry.data),
+    body: entry.body,
+    extra: clone(entry.extra),
+    dirty: false,
+  };
+  renderActiveTab();
+}
+
+async function saveBookEditor(): Promise<void> {
+  const editor = state.editor;
+
+  if (!editor || editor.kind !== 'book') {
+    throw new Error('书籍编辑器状态已失效。');
+  }
+
+  const app = requireAppState();
+  const validated = validateBookData(editor.data);
+  editor.data = validated;
+  let path: string;
+  let expectedSha: string | null = null;
+
+  if (editor.mode === 'new') {
+    const slug = editor.slug.trim().toLowerCase();
+
+    if (!isValidSlug(slug)) {
+      throw new ValidationError([
+        {
+          field: 'slug',
+          message: 'slug 只能包含小写英文字母、数字与连字符，例如 backend-notes',
+        },
+      ]);
+    }
+
+    assertSlugAvailable('book', slug);
+    editor.slug = slug;
+    path = `${BOOKS_DIRECTORY}/${slug}.mdx`;
+  } else {
+    if (!editor.originalPath) {
+      throw new Error('缺少原始书籍路径。');
+    }
+
+    path = editor.originalPath;
+    expectedSha = currentSha(path);
+
+    if (!expectedSha) {
+      throw new Error('原书籍文件已不存在，请刷新仓库后重试。');
+    }
+  }
+
+  const source = serializeMarkdownDocument(
+    { ...editor.extra, ...validated },
+    editor.body,
+  );
+  const changes: CommitChange[] = [];
+
+  if (editor.mode === 'new' || source !== editor.originalSource) {
+    changes.push({
+      action: 'put',
+      path,
+      content: source,
+      expectedSha,
+    });
+  }
+
+  const stagedCover = state.stagedImages.get('content-cover');
+
+  if (stagedCover) {
+    if (validated.cover === stagedCover.referencePath) {
+      changes.push({
+        action: 'put',
+        path: stagedCover.repositoryPath,
+        content: stagedCover.bytes,
+        expectedSha: null,
+      });
+    } else {
+      discardStagedImage('content-cover');
+    }
+  }
+
+  if (state.stagedBookPdf) {
+    if (validated.pdf === state.stagedBookPdf.referencePath) {
+      changes.push({
+        action: 'put',
+        path: state.stagedBookPdf.repositoryPath,
+        content: state.stagedBookPdf.bytes,
+        expectedSha: null,
+      });
+    } else {
+      discardStagedBookPdf();
+    }
+  }
+
+  if (changes.length === 0) {
+    editor.dirty = false;
+    updateDirtyIndicators();
+    showNotice('没有检测到需要提交的修改。', 'info');
+    return;
+  }
+
+  const verb =
+    editor.mode === 'new'
+      ? '新建'
+      : validated.draft
+        ? '保存草稿'
+        : '更新';
+  const result = await app.client.commit(
+    changes,
+    `content(admin): ${verb}书籍「${validated.title}」`,
+  );
+  handleCommitSuccess(
+    result,
+    `书籍「${validated.title}」已${editor.mode === 'new' ? '创建' : '保存'}。PDF 与页面会在 GitHub Actions 完成后上线。`,
+    'content',
+  );
+}
+
+function renderBookEditor(
+  container: HTMLElement,
+  editor: BookEditor,
+): void {
+  const form = el('form', { className: 'adm-form' });
+  const data = editor.data;
+  const titleInput = textInput(data.title, {
+    placeholder: '例如：Java 后端工程实践笔记',
+  });
+  titleInput.addEventListener('input', () => {
+    data.title = titleInput.value;
+    markEditorDirty(editor);
+
+    if (editor.mode === 'new' && !editor.slugTouched) {
+      const suggested = titleInput.value.trim()
+        ? suggestAsciiSlug(titleInput.value, 'book', todayString())
+        : '';
+      editor.slug = suggested;
+      const slugControl = form.querySelector<HTMLInputElement>('#book-slug-input');
+
+      if (slugControl) {
+        slugControl.value = suggested;
+      }
+    }
+  });
+
+  const slugInput = textInput(editor.slug, {
+    placeholder: 'backend-notes',
+    readonly: editor.mode === 'edit',
+  });
+  slugInput.id = 'book-slug-input';
+  slugInput.addEventListener('input', () => {
+    editor.slug = slugInput.value;
+    editor.slugTouched = true;
+    markEditorDirty(editor);
+  });
+
+  const authorInput = textInput(data.author, {
+    placeholder: '作者名称',
+  });
+  authorInput.addEventListener('input', () => {
+    data.author = authorInput.value;
+    markEditorDirty(editor);
+  });
+
+  const descriptionInput = textArea(data.description, {
+    rows: 3,
+    placeholder: '用 10–300 个字符介绍这本书的内容与适合的读者。',
+  });
+  descriptionInput.addEventListener('input', () => {
+    data.description = descriptionInput.value;
+    markEditorDirty(editor);
+  });
+
+  const yearInput = textInput(data.year, {
+    placeholder: '2026',
+    inputMode: 'numeric',
+  });
+  yearInput.addEventListener('input', () => {
+    data.year = yearInput.value;
+    markEditorDirty(editor);
+  });
+
+  const tagsInput = textArea(data.tags.join('\n'), {
+    rows: 4,
+    placeholder: 'Java\nSpring Boot\n后端\n每个标签一行，最多 5 个',
+  });
+  tagsInput.addEventListener('input', () => {
+    data.tags = tagsInput.value
+      .split(/\r?\n/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    markEditorDirty(editor);
+  });
+
+  const orderInput = textInput(
+    data.order === undefined ? '' : String(data.order),
+    {
+      type: 'number',
+      min: '0',
+      max: '999',
+      step: '1',
+      inputMode: 'numeric',
+      placeholder: '例如 1',
+    },
+  );
+  orderInput.addEventListener('input', () => {
+    data.order = orderInput.value === '' ? undefined : Number(orderInput.value);
+    markEditorDirty(editor);
+  });
+
+  const updatedDateInput = textInput(data.updatedDate ?? '', {
+    type: 'date',
+  });
+  updatedDateInput.addEventListener('input', () => {
+    data.updatedDate = updatedDateInput.value || undefined;
+    markEditorDirty(editor);
+  });
+
+  const featuredInput = el('input', { attrs: { type: 'checkbox' } });
+  featuredInput.checked = data.featured;
+  featuredInput.addEventListener('change', () => {
+    data.featured = featuredInput.checked;
+    markEditorDirty(editor);
+  });
+  const draftInput = el('input', { attrs: { type: 'checkbox' } });
+  draftInput.checked = data.draft;
+  draftInput.addEventListener('change', () => {
+    data.draft = draftInput.checked;
+    markEditorDirty(editor);
+  });
+
+  const coreCard = card(
+    '书籍信息',
+    '这些字段决定书架卡片、详情页和在线阅读页面的展示。编辑已有书籍时 URL slug 保持不变。',
+    [
+      el(
+        'div',
+        { className: 'adm-form-grid' },
+        field('书籍名称', titleInput, { wide: true }),
+        field(
+          editor.mode === 'new' ? 'URL slug / 文件名' : 'URL slug（编辑时固定）',
+          slugInput,
+          {
+            hint:
+              editor.mode === 'new'
+                ? '只允许小写英文字母、数字与连字符。'
+                : '避免已有阅读链接失效，后台不修改原文件名与自定义 slug。',
+          },
+        ),
+        field('作者', authorInput),
+        field('出版年份', yearInput, { hint: '格式：4 位年份，例如 2026。' }),
+        field('排序权重', orderInput, {
+          optional: true,
+          hint: '0–999 的整数，越小越靠前。',
+        }),
+        field('更新日期', updatedDateInput, { optional: true }),
+        field('书籍简介', descriptionInput, { wide: true }),
+        field('书籍标签', tagsInput, { wide: true }),
+        el(
+          'div',
+          { className: 'adm-check-row adm-field--wide' },
+          checkField('设为推荐', featuredInput, '推荐书籍会优先展示在书架顶部。'),
+          checkField('保存为草稿', draftInput, '草稿不会进入生产页面、列表或 sitemap。'),
+        ),
+      ),
+    ],
+    { eyebrow: 'BOOK META / 01' },
+  );
+
+  const fileInput = el('input', {
+    className: 'adm-file-input',
+    attrs: {
+      type: 'file',
+      accept: 'application/pdf,.pdf',
+      'aria-label': '选择 PDF 文件',
+    },
+  });
+  const uploadButton = actionButton(
+    state.stagedBookPdf ? '重新选择 PDF' : data.pdf ? '替换 PDF' : '选择 PDF',
+    'primary',
+    { icon: '↑' },
+  );
+  uploadButton.classList.add('js-admin-action');
+  uploadButton.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+
+    if (!file) {
+      return;
+    }
+
+    void perform('正在校验 PDF 文件…', async () => {
+      const staged = await stageBookPdf(file);
+      editor.data.pdf = staged.referencePath;
+      markEditorDirty(editor);
+      renderActiveTab();
+      showNotice(
+        `已选择「${file.name}」，保存时会与书籍信息同一次提交。`,
+        'success',
+      );
+    });
+  });
+
+  const stagedPdf = state.stagedBookPdf;
+  const pdfDetails: HTMLElement[] = [];
+
+  if (stagedPdf) {
+    const previewLink = el('a', {
+      text: '预览待上传 PDF ↗',
+      attrs: {
+        href: stagedPdf.previewUrl,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+      },
+    });
+    const removePdf = actionButton('移除待上传 PDF', 'danger', { small: true });
+    removePdf.addEventListener('click', () => {
+      discardStagedBookPdf();
+      editor.data.pdf = '';
+      markEditorDirty(editor);
+      renderActiveTab();
+      showNotice('已移除待上传 PDF，请重新选择文件。', 'info');
+    });
+    pdfDetails.push(
+      el(
+        'div',
+        { className: 'adm-pdf-box adm-pdf-box--staged' },
+        el('span', { className: 'adm-pdf-box__icon', text: 'PDF', attrs: { 'aria-hidden': 'true' } }),
+        el(
+          'div',
+          { className: 'adm-pdf-box__body' },
+          el('strong', { text: stagedPdf.originalName }),
+          el('span', {
+            text: `${formatFileSize(stagedPdf.size)} · 待上传至 ${stagedPdf.repositoryPath}`,
+          }),
+          el('div', { className: 'adm-pdf-box__links' }, previewLink, removePdf),
+        ),
+      ),
+    );
+  } else if (data.pdf) {
+    pdfDetails.push(
+      el(
+        'div',
+        { className: 'adm-pdf-box' },
+        el('span', { className: 'adm-pdf-box__icon', text: 'PDF', attrs: { 'aria-hidden': 'true' } }),
+        el(
+          'div',
+          { className: 'adm-pdf-box__body' },
+          el('strong', { text: '仓库中已保存 PDF' }),
+          el('span', { text: data.pdf }),
+          el(
+            'div',
+            { className: 'adm-pdf-box__links' },
+            el('a', {
+              text: '打开当前 PDF ↗',
+              attrs: {
+                href: withBase(data.pdf),
+                target: '_blank',
+                rel: 'noopener noreferrer',
+              },
+            }),
+          ),
+        ),
+      ),
+    );
+  } else {
+    pdfDetails.push(
+      el('p', {
+        className: 'adm-pdf-empty',
+        text: '尚未上传 PDF。支持 .pdf 文件，单个文件最大 25 MB。',
+      }),
+    );
+  }
+
+  const pdfCard = card(
+    'PDF 文件与在线阅读',
+    '浏览器只接受真实 PDF 内容（会校验文件头与结束标记），拒绝改后缀的伪文件；上传时使用随机文件名，不覆盖旧版本。',
+    [
+      el(
+        'div',
+        { className: 'adm-pdf-upload' },
+        el(
+          'div',
+          {},
+          el('strong', { text: stagedPdf ? '准备上传新 PDF' : data.pdf ? '当前 PDF' : '上传 PDF' }),
+          el('p', {
+            text: '最大 25 MB；建议先压缩图片与字体，保证移动端加载速度。',
+          }),
+        ),
+        uploadButton,
+        fileInput,
+      ),
+      ...pdfDetails,
+    ],
+    { eyebrow: 'PDF READER / 02' },
+  );
+
+  const coverInput = textInput(data.cover ?? '', {
+    placeholder: '../../assets/books/your-cover.webp',
+  });
+  coverInput.addEventListener('input', () => {
+    const value = coverInput.value.trim();
+    data.cover = value || undefined;
+    const staged = state.stagedImages.get('content-cover');
+
+    if (staged && staged.referencePath !== value) {
+      discardStagedImage('content-cover');
+    }
+
+    markEditorDirty(editor);
+  });
+  const coverCard = card(
+    '书籍封面',
+    '可选。上传的图片会写入 src/assets/books/；留空时使用根据书名、作者和年份生成的设计封面。',
+    [
+      field('封面相对路径', coverInput, {
+        wide: true,
+        hint: '可留空使用自动生成的书封设计。',
+      }),
+      createCoverEditor(editor, 'book-cover', '书籍封面'),
+    ],
+    { eyebrow: 'COVER / 03' },
+  );
+
+  const bodyInput = textArea(editor.body, {
+    rows: 16,
+    placeholder: '## 关于这本书\n\n可以介绍目录、适合的读者、阅读方式与更新记录；留空时详情页只展示书籍简介。',
+    className: 'adm-code-textarea',
+  });
+  bodyInput.addEventListener('input', () => {
+    editor.body = bodyInput.value;
+    markEditorDirty(editor);
+  });
+  const bodyCard = card(
+    '书籍介绍正文',
+    '可选，支持 Markdown / MDX。用于详情页的介绍内容，不会修改 PDF 本身。',
+    [field('正文', bodyInput, { wide: true })],
+    { eyebrow: 'CONTENT / 04', className: 'adm-card--wide' },
+  );
+
+  form.append(coreCard, pdfCard, coverCard, bodyCard);
+  makeEditorShell(container, {
+    eyebrow: editor.mode === 'new' ? 'NEW BOOK' : 'EDIT BOOK',
+    title: editor.mode === 'new' ? '新建书籍' : `编辑：${data.title || '未命名书籍'}`,
+    description:
+      editor.mode === 'new'
+        ? '新书默认保存为草稿；上传 PDF 并填写信息后可一次提交。'
+        : `文件：${editor.originalPath}`,
+    backToList: closeEditor,
+    saveAction: saveBookEditor,
+    busyLabel: '正在原子提交书籍与 PDF…',
+    saveLabel: '保存书籍',
+    form,
+  });
+}
+
+function renderBooksView(container: HTMLElement): void {
+  const newButton = actionButton('新建书籍', 'primary', { icon: '+' });
+  newButton.addEventListener('click', openNewBookEditor);
+  const listHost = el('div', { className: 'adm-entry-list' });
+
+  const renderList = (): void => {
+    const query = state.booksQuery.trim().toLocaleLowerCase();
+    const filtered = state.books.filter((entry) => {
+      const matchesStatus =
+        state.booksStatus === 'all' ||
+        (state.booksStatus === 'draft' && entry.data.draft) ||
+        (state.booksStatus === 'published' && !entry.data.draft);
+      const haystack = [
+        entry.data.title,
+        entry.data.author,
+        entry.data.description,
+        entry.data.tags.join(' '),
+        entry.data.pdf,
+        effectiveEntrySlug(entry),
+      ]
+        .join(' ')
+        .toLocaleLowerCase();
+      return matchesStatus && (!query || haystack.includes(query));
+    });
+
+    if (filtered.length === 0) {
+      listHost.replaceChildren(
+        el(
+          'div',
+          { className: 'adm-empty' },
+          el('strong', {
+            text: state.books.length === 0 ? '还没有书籍' : '没有匹配的书籍',
+          }),
+          el('p', {
+            text:
+              state.books.length === 0
+                ? '点击“新建书籍”，上传 PDF 并添加第一本在线书籍。'
+                : '调整搜索词或状态筛选后再试。',
+          }),
+        ),
+      );
+      return;
+    }
+
+    listHost.replaceChildren(
+      el('p', {
+        className: 'adm-list-summary',
+        text: `显示 ${filtered.length} / ${state.books.length} 本书籍`,
+      }),
+      ...filtered.map((entry) => {
+        const editButton = actionButton('编辑', 'secondary', { small: true });
+        editButton.addEventListener('click', () => openBookEditor(entry));
+        const deleteButton = actionButton('删除', 'danger', { small: true });
+        deleteButton.addEventListener('click', () => {
+          void deleteContentEntry('book', entry);
+        });
+        return el(
+          'article',
+          { className: 'adm-entry-card' },
+          el(
+            'div',
+            { className: 'adm-entry-card__main' },
+            el(
+              'div',
+              { className: 'adm-entry-card__badges' },
+              el('span', {
+                className: `adm-pill ${entry.data.draft ? 'adm-pill--draft' : 'adm-pill--live'}`,
+                text: entry.data.draft ? '草稿' : '已发布',
+              }),
+              entry.data.featured
+                ? el('span', { className: 'adm-pill adm-pill--accent', text: '推荐' })
+                : null,
+              el('span', { className: 'adm-pill adm-pill--plain', text: entry.data.year }),
+              el('span', { className: 'adm-pill adm-pill--plain', text: 'PDF' }),
+            ),
+            el('h2', { text: entry.data.title }),
+            el('p', { className: 'adm-entry-card__description', text: entry.data.description }),
+            el(
+              'div',
+              { className: 'adm-entry-card__meta' },
+              el('code', { text: entry.path }),
+              el('span', { text: `作者: ${entry.data.author}` }),
+              el('span', { text: `PDF: ${entry.data.pdf}` }),
+              el('span', { text: `slug: ${effectiveEntrySlug(entry)}` }),
+              ...entry.data.tags.map((item) =>
+                el('span', { className: 'adm-tag', text: item }),
+              ),
+            ),
+          ),
+          el('div', { className: 'adm-entry-card__actions' }, editButton, deleteButton),
+        );
+      }),
+    );
+  };
+
+  const searchInput = textInput(state.booksQuery, {
+    placeholder: '搜索书名、作者、简介、标签或 slug',
+    type: 'search',
+  });
+  searchInput.addEventListener('input', () => {
+    state.booksQuery = searchInput.value;
+    renderList();
+  });
+  const statusSelect = selectInput(state.booksStatus, [
+    { value: 'all', label: '全部状态' },
+    { value: 'published', label: '仅已发布' },
+    { value: 'draft', label: '仅草稿' },
+  ]);
+  statusSelect.addEventListener('change', () => {
+    state.booksStatus = statusSelect.value as AppState['booksStatus'];
+    renderList();
+  });
+
+  container.replaceChildren(
+    el(
+      'div',
+      { className: 'adm-view' },
+      pageHeader(
+        'BOOKS / PDF LIBRARY',
+        '书籍',
+        '上传 PDF、维护书籍介绍与封面；发布后会自动进入前台书架并提供在线阅读。',
         [newButton],
       ),
       el(

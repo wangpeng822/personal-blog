@@ -1,0 +1,267 @@
+---
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+
+interface Props {
+  slug: string;
+  title: string;
+  author: string;
+  year: string;
+  tags?: string[];
+  cover?: ImageMetadata;
+  size?: 'card' | 'feature';
+}
+
+const {
+  slug,
+  title,
+  author,
+  year,
+  tags = [],
+  cover,
+  size = 'card',
+} = Astro.props;
+let hash = 0;
+
+for (const character of slug) {
+  hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+}
+
+const variant = hash % 4;
+---
+
+<div
+  class:list={[
+    'book-cover',
+    `book-cover--${variant}`,
+    `book-cover--${size}`,
+    { 'book-cover--custom': Boolean(cover) },
+  ]}
+>
+  {
+    cover ? (
+      <Image
+        src={cover}
+        alt={`${title} 封面`}
+        widths={[360, 640, 960]}
+        sizes={size === 'feature' ? '(max-width: 760px) 78vw, 340px' : '(max-width: 760px) 72vw, 300px'}
+        class="book-cover__image"
+      />
+    ) : (
+      <>
+        <span class="book-cover__orb" aria-hidden="true"></span>
+        <span class="book-cover__bars" aria-hidden="true"><i></i><i></i><i></i></span>
+        <div class="book-cover__top">
+          <span>READING LAB</span>
+          <span>{year}</span>
+        </div>
+        <div class="book-cover__title">
+          <span>{tags[0] ?? 'PDF EDITION'}</span>
+          <strong>{title}</strong>
+        </div>
+        <div class="book-cover__bottom">
+          <span>{author}</span>
+          <span>OPEN BOOK ↗</span>
+        </div>
+      </>
+    )
+  }
+</div>
+
+<style>
+  .book-cover {
+    --cover-bg: var(--color-blue);
+    --cover-ink: #ffffff;
+    --cover-muted: #d8e0ff;
+    --cover-accent: var(--color-lime);
+    --cover-accent-two: var(--color-coral);
+    position: relative;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    border-radius: 0.45rem 1.05rem 1.05rem 0.45rem;
+    background: var(--cover-bg);
+    color: var(--cover-ink);
+    box-shadow:
+      14px 18px 34px rgba(17, 19, 27, 0.2),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+    isolation: isolate;
+  }
+
+  .book-cover::before {
+    position: absolute;
+    z-index: 4;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 0.7rem;
+    background: linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.2),
+      rgba(255, 255, 255, 0.12) 46%,
+      rgba(255, 255, 255, 0)
+    );
+    content: '';
+    pointer-events: none;
+  }
+
+  .book-cover::after {
+    position: absolute;
+    z-index: 4;
+    right: 0;
+    bottom: 0.45rem;
+    left: 0.7rem;
+    height: 0.26rem;
+    border-radius: 99px 0 0 99px;
+    background: repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.7) 0 0.32rem,
+      transparent 0.32rem 0.54rem
+    );
+    content: '';
+    opacity: 0.6;
+    pointer-events: none;
+  }
+
+  .book-cover--1 {
+    --cover-bg: var(--color-coral-soft);
+    --cover-ink: var(--color-ink);
+    --cover-muted: #675f5b;
+    --cover-accent: var(--color-blue);
+    --cover-accent-two: #ff7657;
+  }
+
+  .book-cover--2 {
+    --cover-bg: var(--color-lime);
+    --cover-ink: var(--color-ink);
+    --cover-muted: #515643;
+    --cover-accent: var(--color-blue);
+    --cover-accent-two: var(--color-coral);
+  }
+
+  .book-cover--3 {
+    --cover-bg: var(--color-lavender);
+    --cover-ink: var(--color-ink);
+    --cover-muted: #555a7b;
+    --cover-accent: var(--color-blue);
+    --cover-accent-two: var(--color-lime);
+  }
+
+  .book-cover__image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .book-cover__orb {
+    position: absolute;
+    top: 16%;
+    right: -21%;
+    width: 52%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--cover-accent);
+    box-shadow: -2.4rem 3.8rem 0 -0.5rem var(--cover-accent-two);
+  }
+
+  .book-cover__bars {
+    position: absolute;
+    right: 10%;
+    bottom: 24%;
+    display: grid;
+    gap: 0.38rem;
+    width: 29%;
+    opacity: 0.7;
+    transform: rotate(-5deg);
+  }
+
+  .book-cover__bars i {
+    display: block;
+    height: 0.36rem;
+    border-radius: 99px;
+    background: var(--cover-ink);
+    opacity: 0.82;
+  }
+
+  .book-cover__bars i:nth-child(2) {
+    width: 78%;
+    background: var(--cover-accent-two);
+  }
+
+  .book-cover__bars i:nth-child(3) {
+    width: 52%;
+  }
+
+  .book-cover__top,
+  .book-cover__bottom {
+    position: absolute;
+    right: 1.15rem;
+    left: 1.55rem;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-family: var(--font-mono);
+    font-size: 0.53rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+  }
+
+  .book-cover__top {
+    top: 1.2rem;
+  }
+
+  .book-cover__bottom {
+    bottom: 1.3rem;
+    padding-top: 0.7rem;
+    border-top: 1px solid color-mix(in srgb, var(--cover-ink), transparent 70%);
+  }
+
+  .book-cover__bottom span:last-child {
+    color: var(--cover-muted);
+  }
+
+  .book-cover__title {
+    position: absolute;
+    top: 33%;
+    right: 1.15rem;
+    left: 1.55rem;
+    z-index: 2;
+    display: grid;
+    gap: 0.65rem;
+  }
+
+  .book-cover__title > span {
+    width: fit-content;
+    padding: 0.28rem 0.48rem;
+    border: 1px solid color-mix(in srgb, var(--cover-ink), transparent 62%);
+    border-radius: 99px;
+    color: var(--cover-muted);
+    font-family: var(--font-mono);
+    font-size: 0.5rem;
+    font-weight: 800;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+
+  .book-cover__title strong {
+    max-width: 100%;
+    font-family: var(--font-display);
+    font-size: clamp(1.25rem, 2vw, 1.85rem);
+    font-weight: 900;
+    letter-spacing: -0.055em;
+    line-height: 1.04;
+    text-wrap: balance;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  .book-cover--feature .book-cover__title strong {
+    font-size: clamp(1.8rem, 2.8vw, 2.35rem);
+  }
+
+  .book-cover--card {
+    min-height: 100%;
+  }
+</style>

@@ -25,6 +25,18 @@ export interface ProjectLike {
   };
 }
 
+export interface BookLike {
+  id: string;
+  data: {
+    title: string;
+    featured: boolean;
+    draft: boolean;
+    order?: number;
+    year: string;
+    updatedDate?: Date;
+  };
+}
+
 export interface TagSummary {
   name: string;
   slug: string;
@@ -174,4 +186,48 @@ export function getVisibleProjects<T extends ProjectLike>(
     : projects.filter((project) => !project.data.draft);
 
   return sortProjects(visibleProjects);
+}
+
+export function sortBooks<T extends BookLike>(books: readonly T[]): T[] {
+  return [...books].sort((first, second) => {
+    if (first.data.featured !== second.data.featured) {
+      return first.data.featured ? -1 : 1;
+    }
+
+    const firstOrder = first.data.order ?? Number.MAX_SAFE_INTEGER;
+    const secondOrder = second.data.order ?? Number.MAX_SAFE_INTEGER;
+
+    if (firstOrder !== secondOrder) {
+      return firstOrder - secondOrder;
+    }
+
+    const yearDelta =
+      leadingYear(second.data.year) - leadingYear(first.data.year);
+    if (yearDelta !== 0) {
+      return yearDelta;
+    }
+
+    const updatedDelta =
+      timestamp(second.data.updatedDate) - timestamp(first.data.updatedDate);
+    return updatedDelta !== 0
+      ? updatedDelta
+      : first.data.title.localeCompare(second.data.title);
+  });
+}
+
+export function getPublishedBooks<T extends BookLike>(
+  books: readonly T[],
+): T[] {
+  return getVisibleBooks(books);
+}
+
+export function getVisibleBooks<T extends BookLike>(
+  books: readonly T[],
+  includeDrafts = false,
+): T[] {
+  const visibleBooks = includeDrafts
+    ? books
+    : books.filter((book) => !book.data.draft);
+
+  return sortBooks(visibleBooks);
 }

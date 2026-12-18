@@ -3,7 +3,11 @@ import { ValidationError } from './validation';
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 export type RasterImageExtension = 'png' | 'jpg' | 'webp' | 'avif' | 'gif';
-export type ImageUploadKind = 'avatar' | 'post-cover' | 'project-cover';
+export type ImageUploadKind =
+  | 'avatar'
+  | 'post-cover'
+  | 'project-cover'
+  | 'book-cover';
 
 export interface UploadFileLike {
   name: string;
@@ -173,6 +177,13 @@ export function buildImageLocation(
     return {
       repositoryPath: `src/assets/posts/${filename}`,
       referencePath: `../../assets/posts/${filename}`,
+    };
+  }
+
+  if (kind === 'book-cover') {
+    return {
+      repositoryPath: `src/assets/books/${filename}`,
+      referencePath: `../../assets/books/${filename}`,
     };
   }
 

@@ -4,10 +4,14 @@ import {
   getAdjacentPosts,
   getFeaturedPosts,
   getPostsByTag,
+  getPublishedBooks,
   getPublishedPosts,
   getPublishedProjects,
+  getVisibleBooks,
   getVisiblePosts,
   getVisibleProjects,
+  sortBooks,
+  type BookLike,
   sortProjects,
   type PostLike,
   type ProjectLike,
@@ -35,6 +39,22 @@ function makeProject(
   id: string,
   overrides: Partial<ProjectLike['data']> = {},
 ): ProjectLike {
+  return {
+    id,
+    data: {
+      title: id,
+      featured: false,
+      draft: false,
+      year: '2025',
+      ...overrides,
+    },
+  };
+}
+
+function makeBook(
+  id: string,
+  overrides: Partial<BookLike['data']> = {},
+): BookLike {
   return {
     id,
     data: {
@@ -142,5 +162,30 @@ describe('project helpers', () => {
     const sorted = sortProjects(projects);
     expect(sorted[0]?.id).toBe('hidden');
     expect(projects[0]?.id).toBe('regular-new');
+  });
+});
+
+describe('book helpers', () => {
+  const books = [
+    makeBook('regular-new', { year: '2026' }),
+    makeBook('featured-second', { featured: true, order: 2, year: '2026' }),
+    makeBook('featured-first', { featured: true, order: 1, year: '2024' }),
+    makeBook('hidden', { featured: true, order: 0, draft: true }),
+    makeBook('regular-old', { year: '2023' }),
+  ];
+
+  it('filters drafts and sorts books by featured, order and year', () => {
+    expect(getPublishedBooks(books).map((book) => book.id)).toEqual([
+      'featured-first',
+      'featured-second',
+      'regular-new',
+      'regular-old',
+    ]);
+  });
+
+  it('includes draft books for local preview and never mutates input', () => {
+    expect(getVisibleBooks(books, true)[0]?.id).toBe('hidden');
+    expect(sortBooks(books)[0]?.id).toBe('hidden');
+    expect(books[0]?.id).toBe('regular-new');
   });
 });

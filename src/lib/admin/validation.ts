@@ -1,4 +1,6 @@
 import {
+  isAllowedBookCoverPath,
+  isAllowedBookPdfPath,
   isAllowedPostCoverPath,
   isAllowedProfileAvatarPath,
   isAllowedProjectCoverPath,
@@ -6,6 +8,7 @@ import {
 } from './paths';
 import type {
   AboutData,
+  BookData,
   FocusItem,
   PostData,
   ProfileData,
@@ -687,6 +690,111 @@ export function validateProjectData(input: unknown): ProjectData {
   };
 }
 
+export function validateBookData(input: unknown): BookData {
+  const issues = new IssueCollector();
+  const source = asRecord(input, '书籍 frontmatter', issues);
+  const title = readString(source, 'title', '书籍名称', issues);
+  const author = readString(source, 'author', '作者', issues);
+  const description = readString(source, 'description', '书籍简介', issues);
+  const yearValue = source.year;
+  const year =
+    typeof yearValue === 'number'
+      ? String(yearValue)
+      : typeof yearValue === 'string'
+        ? yearValue.trim()
+        : '';
+  const tags = readStringArray(source, 'tags', '书籍标签', issues);
+  const pdf = readString(source, 'pdf', 'PDF 文件路径', issues);
+  const featured = readBoolean(source, 'featured', '是否推荐', false, issues);
+  const updatedDate = readOptionalDate(
+    source,
+    'updatedDate',
+    '更新日期',
+    issues,
+  );
+  const draft = readBoolean(source, 'draft', '是否为草稿', false, issues);
+  const cover = readOptionalString(source, 'cover', '封面路径', issues);
+  const slug = readOptionalString(source, 'slug', '自定义 slug', issues);
+
+  checkLength(title, 'title', '书籍名称', 1, 80, issues);
+  checkLength(author, 'author', '作者', 1, 60, issues);
+  checkLength(description, 'description', '书籍简介', 10, 300, issues);
+
+  if (!/^\d{4}$/.test(year)) {
+    issues.add('year', '出版年份格式应为 4 位数字，例如 2026');
+  }
+
+  if (tags.length > 5) {
+    issues.add('tags', '书籍标签最多允许 5 个');
+  }
+
+  tags.forEach((tag, index) => {
+    checkLength(tag, `tags.${index}`, `第 ${index + 1} 个书籍标签`, 1, 30, issues);
+  });
+
+  if (
+    new Set(tags.map((tag) => tag.toLocaleLowerCase())).size !== tags.length
+  ) {
+    issues.add('tags', '书籍标签不能重复');
+  }
+
+  if (!pdf) {
+    issues.add('pdf', '请上传 PDF 文件');
+  } else if (!isAllowedBookPdfPath(pdf)) {
+    issues.add(
+      'pdf',
+      'PDF 文件路径必须位于 /files/books/，并使用小写英文、数字、连字符与 .pdf 后缀',
+    );
+  }
+
+  let order: number | undefined;
+
+  if (
+    source.order !== undefined &&
+    source.order !== null &&
+    source.order !== ''
+  ) {
+    if (
+      typeof source.order !== 'number' ||
+      !Number.isInteger(source.order) ||
+      source.order < 0 ||
+      source.order > 999
+    ) {
+      issues.add('order', '排序值必须是 0–999 之间的整数');
+    } else {
+      order = source.order;
+    }
+  }
+
+  if (slug && !isValidSlug(slug)) {
+    issues.add('slug', 'slug 只能包含小写英文字母、数字与连字符');
+  }
+
+  if (cover && !isAllowedBookCoverPath(cover)) {
+    issues.add(
+      'cover',
+      '书籍封面应位于 ../../assets/books/ 并使用 PNG、JPEG、WebP、AVIF 或 GIF',
+    );
+  }
+
+  issues.throwIfAny();
+
+  return {
+    ...(slug ? { slug } : {}),
+    title,
+    author,
+    description,
+    year,
+    tags,
+    pdf,
+    featured,
+    ...(order !== undefined ? { order } : {}),
+    ...(updatedDate ? { updatedDate } : {}),
+    draft,
+    ...(cover ? { cover } : {}),
+  };
+}
+
 function validateProjectLinks(
   value: unknown,
   issues: IssueCollector,
@@ -795,7 +903,7 @@ export function validateConnectionInput(input: {
 
 export function suggestAsciiSlug(
   title: string,
-  prefix: 'post' | 'project',
+  prefix: 'post' | 'project' | 'book',
   date: string,
 ): string {
   const ascii = String(title)
