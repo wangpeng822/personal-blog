@@ -5,7 +5,9 @@ import {
   isAllowedImageWritePath,
   isAllowedWritePath,
   isManagedTextPath,
+  isPdfFirstPageCoverPath,
 } from './paths';
+import { buildPdfFirstPageCoverName } from './files';
 import {
   ValidationError,
   parseListInput,
@@ -274,43 +276,101 @@ describe('project validation', () => {
 });
 
 describe('book validation', () => {
-  it('accepts valid book metadata and numeric year', () => {
+  it('accepts a title-only book and omits empty optional fields', () => {
+    const data = validateBookData({ title: '只填书名的书' });
+
+    expect(data).toEqual({
+      title: '只填书名的书',
+      featured: false,
+      draft: false,
+    });
+  });
+
+  it('keeps only the title required and limited to 80 characters', () => {
+    expect(() => validateBookData({ title: '   ' })).toThrow(/不能为空/);
+    expect(() => validateBookData({ title: '书'.repeat(81) })).toThrow(
+      /不能超过 80/,
+    );
+    expect(validateBookData({ title: '书'.repeat(80) }).title).toHaveLength(80);
+  });
+
+  it('accepts optional metadata without length or count limits', () => {
     const data = validateBookData({
       ...bookFixture,
-      year: 2026,
+      author: '作'.repeat(120),
+      description: '简'.repeat(800),
+      year: '长期维护版',
+      tags: Array.from({ length: 12 }, (_, index) => `标签${index}-${'长'.repeat(50)}`),
       order: 2,
     });
 
-    expect(data.year).toBe('2026');
+    expect(data.author).toHaveLength(120);
+    expect(data.description).toHaveLength(800);
+    expect(data.year).toBe('长期维护版');
+    expect(data.tags).toHaveLength(12);
     expect(data.pdf).toBe('/files/books/backend-notes.pdf');
-    expect(data.tags).toEqual(['Java', '后端', 'Linux']);
+    expect(data.order).toBe(2);
   });
 
-  it('rejects missing PDF, unsafe paths and duplicate tags', () => {
-    expect(() =>
-      validateBookData({ ...bookFixture, pdf: '' }),
-    ).toThrow(/PDF/);
+  it('accepts a numeric year and duplicate tags', () => {
+    const data = validateBookData({
+      ...bookFixture,
+      year: 2026,
+      tags: ['Java', 'java'],
+    });
+
+    expect(data.year).toBe('2026');
+    expect(data.tags).toEqual(['Java', 'java']);
+  });
+
+  it('rejects unsafe PDF and cover paths when provided', () => {
     expect(() =>
       validateBookData({ ...bookFixture, pdf: '/files/books/../secret.pdf' }),
     ).toThrow(/文件路径/);
     expect(() =>
       validateBookData({
         ...bookFixture,
-        tags: ['Java', 'java'],
+        cover: '../../assets/posts/cover.png',
       }),
-    ).toThrow(/不能重复/);
+    ).toThrow(/封面/);
   });
 
-  it('validates slug, year, description and cover boundaries', () => {
+  it('keeps slug and optional date format validation', () => {
     expect(() =>
       validateBookData({
         ...bookFixture,
         slug: 'Bad Slug',
-        year: '26',
-        description: '太短',
-        cover: '../../assets/posts/cover.png',
+        updatedDate: '2026-02-31',
       }),
     ).toThrow(ValidationError);
+  });
+});
+
+describe('PDF first-page cover helpers', () => {
+  it('builds a safe filename from Latin and non-Latin PDF names', () => {
+    expect(buildPdfFirstPageCoverName('Backend Notes.pdf', 'webp')).toBe(
+      'backend-notes-first-page.webp',
+    );
+    expect(buildPdfFirstPageCoverName('Java 后端手册.pdf', 'png')).toBe(
+      'java-first-page.png',
+    );
+    expect(buildPdfFirstPageCoverName('中文书名.pdf', 'webp')).toBe(
+      'book-first-page.webp',
+    );
+  });
+
+  it('recognizes only first-page book cover paths', () => {
+    expect(
+      isPdfFirstPageCoverPath(
+        '../../assets/books/m9abc-backend-notes-first-page.webp',
+      ),
+    ).toBe(true);
+    expect(
+      isPdfFirstPageCoverPath('../../assets/books/backend-notes-cover.webp'),
+    ).toBe(false);
+    expect(
+      isPdfFirstPageCoverPath('../../assets/posts/book-first-page.webp'),
+    ).toBe(false);
   });
 });
 

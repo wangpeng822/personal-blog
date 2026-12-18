@@ -38,7 +38,7 @@ const collectionSchema = {
       <h1>把经验装订成<span class="highlight">书</span>。</h1>
       <p>
         这里收录完整的技术手册、长文合集与阅读资料。
-        不用跳转第三方平台，打开即可在线阅读。
+        支持在线阅读 PDF，也可以先查看书籍介绍。
       </p>
     </div>
     <div class="books-hero__shelf" aria-hidden="true">
@@ -60,7 +60,7 @@ const collectionSchema = {
               <a
                 class="book-card__cover"
                 href={withBase(`/books/${book.id}/`)}
-                aria-label={`在线阅读：${book.data.title}`}
+                aria-label={`查看书籍：${book.data.title}`}
               >
                 <BookCover
                   slug={book.id}
@@ -73,23 +73,34 @@ const collectionSchema = {
               </a>
               <div class="book-card__body">
                 <div class="book-card__meta">
-                  <span>{book.data.featured ? 'RECOMMENDED' : 'PDF EDITION'}</span>
-                  <span>{book.data.year}</span>
+                  <span>
+                    {book.data.featured
+                      ? 'RECOMMENDED'
+                      : book.data.pdf
+                        ? 'PDF EDITION'
+                        : 'BOOK NOTE'}
+                  </span>
+                  {book.data.year && <span>{book.data.year}</span>}
                 </div>
                 <h2>
                   <a href={withBase(`/books/${book.id}/`)}>{book.data.title}</a>
                 </h2>
-                <p class="book-card__author">✍️ {book.data.author}</p>
-                <p class="book-card__summary">{book.data.description}</p>
+                {book.data.author && (
+                  <p class="book-card__author">✍️ {book.data.author}</p>
+                )}
+                {book.data.description && (
+                  <p class="book-card__summary">{book.data.description}</p>
+                )}
                 {
-                  book.data.tags.length > 0 && (
+                  (book.data.tags ?? []).length > 0 && (
                     <div class="book-card__tags">
-                      {book.data.tags.map((tag) => <span>{tag}</span>)}
+                      {(book.data.tags ?? []).map((tag) => <span>{tag}</span>)}
                     </div>
                   )
                 }
                 <a class="book-card__action" href={withBase(`/books/${book.id}/`)}>
-                  在线阅读 <span aria-hidden="true">↗</span>
+                  {book.data.pdf ? '在线阅读' : '查看详情'}
+                  <span aria-hidden="true">↗</span>
                 </a>
               </div>
             </article>
@@ -102,7 +113,7 @@ const collectionSchema = {
             <p class="eyebrow">EMPTY SHELF</p>
             <h2>书架还在等第一本书</h2>
             <p>
-              登录内容后台，在“书籍”中上传 PDF、填写简介并发布后，
+              登录内容后台，在“书籍”中填写书名并发布后，
               它会自动出现在这里。
             </p>
             <a class="button button--primary" href={withBase('/admin/')}>
@@ -121,7 +132,7 @@ const collectionSchema = {
     </div>
     <div class="books-note__steps">
       <div><span>01</span><p>选择一本书，进入独立的阅读页面。</p></div>
-      <div><span>02</span><p>在页面内直接浏览 PDF，也可以新窗口打开。</p></div>
+      <div><span>02</span><p>有 PDF 时可在页面内直接浏览，也可以新窗口打开。</p></div>
       <div><span>03</span><p>由 GitHub Pages 静态托管，无需登录或安装应用。</p></div>
     </div>
   </section>

@@ -41,28 +41,39 @@ const { Content } = await render(book);
 const { data } = book;
 const siteUrl = Astro.site ?? new URL('https://your-username.github.io');
 const bookUrl = new URL(withBase(`/books/${book.id}/`), siteUrl).toString();
-const pdfHref = withBase(data.pdf);
-const pdfUrl = new URL(pdfHref, siteUrl).toString();
+const pdfHref = data.pdf ? withBase(data.pdf) : undefined;
+const pdfUrl = pdfHref ? new URL(pdfHref, siteUrl).toString() : undefined;
+const description =
+  data.description ??
+  `《${data.title}》的书籍页面，可查看介绍与在线阅读信息。`;
 const hasIntro = Boolean(book.body && book.body.trim().length > 0);
 const structuredData = {
   '@context': 'https://schema.org',
   '@type': 'Book',
   name: data.title,
-  description: data.description,
+  ...(data.description ? { description: data.description } : {}),
   url: bookUrl,
   inLanguage: SITE.language,
   bookFormat: 'https://schema.org/EBook',
-  author: {
-    '@type': 'Person',
-    name: data.author,
-  },
+  ...(data.author
+    ? {
+        author: {
+          '@type': 'Person',
+          name: data.author,
+        },
+      }
+    : {}),
   ...(data.updatedDate ? { dateModified: data.updatedDate.toISOString() } : {}),
   ...(data.cover ? { image: absoluteUrl(data.cover.src, siteUrl) } : {}),
-  encoding: {
-    '@type': 'MediaObject',
-    contentUrl: pdfUrl,
-    encodingFormat: 'application/pdf',
-  },
+  ...(pdfUrl
+    ? {
+        encoding: {
+          '@type': 'MediaObject',
+          contentUrl: pdfUrl,
+          encodingFormat: 'application/pdf',
+        },
+      }
+    : {}),
   isPartOf: {
     '@type': 'WebSite',
     name: SITE.name,
@@ -73,7 +84,7 @@ const structuredData = {
 
 <BaseLayout
   title={data.title}
-  description={data.description}
+  description={description}
   image={data.cover ? absoluteUrl(data.cover.src, siteUrl) : undefined}
   imageAlt={`${data.title} 书籍封面`}
   structuredData={structuredData}
@@ -92,35 +103,41 @@ const structuredData = {
       <div class="book-hero__grid">
         <div class="book-hero__copy">
           <div class="book-hero__meta">
-            <span>PDF EDITION</span>
-            <span>{data.year}</span>
+            <span>{data.pdf ? 'PDF EDITION' : 'BOOK NOTE'}</span>
+            {data.year && <span>{data.year}</span>}
             {data.featured && <span>编辑推荐</span>}
           </div>
           <h1>{data.title}</h1>
-          <p class="book-hero__author">✍️ {data.author}</p>
-          <p class="book-hero__summary">{data.description}</p>
+          {data.author && <p class="book-hero__author">✍️ {data.author}</p>}
+          {data.description && (
+            <p class="book-hero__summary">{data.description}</p>
+          )}
 
           {
-            data.tags.length > 0 && (
+            (data.tags ?? []).length > 0 && (
               <ul class="tag-list book-hero__tags">
-                {data.tags.map((tag) => <li><span class="tag-pill">{tag}</span></li>)}
+                {(data.tags ?? []).map((tag) => <li><span class="tag-pill">{tag}</span></li>)}
               </ul>
             )
           }
 
-          <div class="book-hero__actions">
-            <a class="button button--primary" href="#reader">
-              开始阅读 <span class="button__arrow" aria-hidden="true">↓</span>
-            </a>
-            <a
-              class="button button--ghost"
-              href={pdfHref}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              新窗口打开 PDF <span class="button__arrow" aria-hidden="true">↗</span>
-            </a>
-          </div>
+          {
+            pdfHref && (
+              <div class="book-hero__actions">
+                <a class="button button--primary" href="#reader">
+                  开始阅读 <span class="button__arrow" aria-hidden="true">↓</span>
+                </a>
+                <a
+                  class="button button--ghost"
+                  href={pdfHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  新窗口打开 PDF <span class="button__arrow" aria-hidden="true">↗</span>
+                </a>
+              </div>
+            )
+          }
         </div>
 
         <div class="book-hero__cover">
@@ -145,16 +162,18 @@ const structuredData = {
             <div class="prose">
               <Content />
             </div>
-          ) : (
+          ) : data.description ? (
             <p class="book-info__fallback">{data.description}</p>
+          ) : (
+            <p class="book-info__fallback">这本书暂时还没有填写内容简介。</p>
           )
         }
       </div>
       <aside class="book-info__facts" aria-label="书籍档案">
         <p class="book-info__label">BOOK FILE / 书籍档案</p>
         <dl>
-          <div><dt>作者</dt><dd>{data.author}</dd></div>
-          <div><dt>年份</dt><dd>{data.year}</dd></div>
+          {data.author && <div><dt>作者</dt><dd>{data.author}</dd></div>}
+          {data.year && <div><dt>年份</dt><dd>{data.year}</dd></div>}
           {
             data.updatedDate && (
               <div>
@@ -163,7 +182,7 @@ const structuredData = {
               </div>
             )
           }
-          <div><dt>格式</dt><dd>PDF</dd></div>
+          {data.pdf && <div><dt>格式</dt><dd>PDF</dd></div>}
           <div><dt>发布者</dt><dd>{profile.name}</dd></div>
         </dl>
       </aside>
@@ -173,34 +192,50 @@ const structuredData = {
       <div class="book-reader__head">
         <div>
           <p class="eyebrow">READER / 在线阅读</p>
-          <h2 id="reader-title">现在开始阅读</h2>
-          <p>页面内已嵌入 PDF；如果移动端未显示，可使用右上角按钮在新窗口打开。</p>
+          <h2 id="reader-title">{pdfHref ? '现在开始阅读' : 'PDF 内容准备中'}</h2>
+          <p>
+            {
+              pdfHref
+                ? '页面内已嵌入 PDF；如果移动端未显示，可使用右上角按钮在新窗口打开。'
+                : '这本书目前只有介绍信息，尚未上传 PDF。上传后这里会自动显示在线阅读器。'
+            }
+          </p>
         </div>
-        <a
-          class="button button--primary"
-          href={pdfHref}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          全屏阅读 <span class="button__arrow" aria-hidden="true">↗</span>
-        </a>
+        {
+          pdfHref && (
+            <a
+              class="button button--primary"
+              href={pdfHref}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              全屏阅读 <span class="button__arrow" aria-hidden="true">↗</span>
+            </a>
+          )
+        }
       </div>
 
-      <div class="book-reader__frame">
-        <iframe
-          src={pdfHref}
-          title={`${data.title} PDF 在线阅读`}
-          loading="lazy"
-          allowfullscreen
-        ></iframe>
-      </div>
+      {
+        pdfHref && (
+          <>
+            <div class="book-reader__frame">
+              <iframe
+                src={pdfHref}
+                title={`${data.title} PDF 在线阅读`}
+                loading="lazy"
+                allowfullscreen
+              ></iframe>
+            </div>
 
-      <p class="book-reader__fallback">
-        阅读器没有加载？
-        <a href={pdfHref} target="_blank" rel="noopener noreferrer">直接打开 PDF ↗</a>
-        <span aria-hidden="true">·</span>
-        <a href={pdfHref} download>下载 PDF</a>
-      </p>
+            <p class="book-reader__fallback">
+              阅读器没有加载？
+              <a href={pdfHref} target="_blank" rel="noopener noreferrer">直接打开 PDF ↗</a>
+              <span aria-hidden="true">·</span>
+              <a href={pdfHref} download>下载 PDF</a>
+            </p>
+          </>
+        )
+      }
     </section>
 
     <nav class="book-pager container" aria-label="其他书籍">

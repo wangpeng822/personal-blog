@@ -36,8 +36,10 @@ import {
   POSTS_DIRECTORY,
   PROFILE_PATH,
   PROJECTS_DIRECTORY,
+  isPdfFirstPageCoverPath,
   isValidSlug,
 } from '../lib/admin/paths';
+import { renderPdfFirstPageCover } from '../lib/admin/pdf-cover';
 import type {
   AboutData,
   BookData,
@@ -423,7 +425,7 @@ function compareBooks(
   }
 
   return (
-    right.data.year.localeCompare(left.data.year) ||
+    (right.data.year ?? '').localeCompare(left.data.year ?? '') ||
     left.data.title.localeCompare(right.data.title, 'zh-CN')
   );
 }
@@ -1874,6 +1876,8 @@ function createCoverEditor(
   label: string,
 ): HTMLElement {
   const staged = state.stagedImages.get('content-cover');
+  const isBookCover = uploadKind === 'book-cover';
+  const autoPdfCover = isBookCover && isPdfFirstPageCoverPath(editor.data.cover);
   const preview = staged
     ? el('img', {
         className: 'adm-cover-preview__image',
@@ -1885,11 +1889,21 @@ function createCoverEditor(
     : el(
         'div',
         { className: 'adm-cover-preview__placeholder' },
-        el('strong', { text: editor.data.cover ? '已有自定义封面' : '自动几何封面' }),
+        el('strong', {
+          text: editor.data.cover
+            ? autoPdfCover
+              ? 'PDF 首页自动封面'
+              : '已有自定义封面'
+            : isBookCover
+              ? 'PDF 首页 / 几何封面'
+              : '自动几何封面',
+        }),
         el('span', {
           text: editor.data.cover
             ? editor.data.cover
-            : '未设置封面时，站点会根据内容自动生成视觉封面。',
+            : isBookCover
+              ? '未指定封面时，上传 PDF 后会自动截取第一页；没有 PDF 时使用几何封面。'
+              : '未设置封面时，站点会根据内容自动生成视觉封面。',
         }),
       );
   const fileInput = el('input', {
@@ -1932,7 +1946,9 @@ function createCoverEditor(
       { className: 'adm-cover-editor__body' },
       el('strong', { text: staged ? `待上传：${staged.originalName}` : label }),
       el('p', {
-        text: '支持 PNG、JPEG、WebP、AVIF、GIF，最大 5 MB。图片与内容会在同一次 commit 中上传；不支持 SVG。',
+        text: isBookCover
+          ? '支持 PNG、JPEG、WebP、AVIF、GIF，最大 5 MB。手动上传会覆盖 PDF 首页封面，并与书籍在同一次 commit 中提交。'
+          : '支持 PNG、JPEG、WebP、AVIF、GIF，最大 5 MB。图片与内容会在同一次 commit 中上传；不支持 SVG。',
       }),
       el(
         'div',
@@ -2321,14 +2337,15 @@ async function deleteContentEntry(
 ): Promise<void> {
   const noun = kind === 'post' ? '文章' : kind === 'project' ? '项目' : '书籍';
   const book = kind === 'book' ? (entry as ContentEntry<BookData>) : null;
-  const pdfShared = book
+  const bookPdf = book?.data.pdf;
+  const pdfShared = bookPdf
     ? state.books.some(
-        (item) => item.path !== entry.path && item.data.pdf === book.data.pdf,
+        (item) => item.path !== entry.path && item.data.pdf === bookPdf,
       )
     : false;
   const confirmed = window.confirm(
     `确定删除${noun}「${entry.data.title}」吗？\n\n${
-      book && !pdfShared
+      bookPdf && !pdfShared
         ? '对应的 PDF 文件也会一并从仓库删除。'
         : ''
     }这会直接向 GitHub 提交一次删除，公开页面将在 Actions 完成后移除。需要时可在 GitHub 提交历史中恢复。`,
@@ -2350,8 +2367,8 @@ async function deleteContentEntry(
       { action: 'delete', path: entry.path, expectedSha: sha },
     ];
 
-    if (book && !pdfShared) {
-      const pdfRepositoryPath = `public${book.data.pdf}`;
+    if (bookPdf && !pdfShared) {
+      const pdfRepositoryPath = `public${bookPdf}`;
       const pdfSha = app.client.getBlobSha(pdfRepositoryPath);
 
       if (pdfSha) {
@@ -3156,11 +3173,6 @@ function openNewBookEditor(): void {
   discardContentStaging();
   const data: BookData = {
     title: '',
-    author: state.profile?.name ?? '',
-    description: '',
-    year: todayString().slice(0, 4),
-    tags: [],
-    pdf: '',
     featured: false,
     draft: true,
   };
@@ -3211,7 +3223,10 @@ async function saveBookEditor(): Promise<void> {
   let expectedSha: string | null = null;
 
   if (editor.mode === 'new') {
-    const slug = editor.slug.trim().toLowerCase();
+    const slug = (
+      editor.slug.trim() ||
+      suggestAsciiSlug(validated.title, 'book', todayString())
+    ).toLowerCase();
 
     if (!isValidSlug(slug)) {
       throw new ValidationError([
@@ -3300,7 +3315,7 @@ async function saveBookEditor(): Promise<void> {
   );
   handleCommitSuccess(
     result,
-    `书籍「${validated.title}」已${editor.mode === 'new' ? '创建' : '保存'}。PDF 与页面会在 GitHub Actions 完成后上线。`,
+    `书籍「${validated.title}」已${editor.mode === 'new' ? '创建' : '保存'}。内容与页面会在 GitHub Actions 完成后上线。`,
     'content',
   );
 }
@@ -3313,7 +3328,9 @@ function renderBookEditor(
   const data = editor.data;
   const titleInput = textInput(data.title, {
     placeholder: '例如：Java 后端工程实践笔记',
+    required: true,
   });
+  titleInput.maxLength = 80;
   titleInput.addEventListener('input', () => {
     data.title = titleInput.value;
     markEditorDirty(editor);
@@ -3342,35 +3359,34 @@ function renderBookEditor(
     markEditorDirty(editor);
   });
 
-  const authorInput = textInput(data.author, {
-    placeholder: '作者名称',
+  const authorInput = textInput(data.author ?? '', {
+    placeholder: '可选，例如作者名称',
   });
   authorInput.addEventListener('input', () => {
     data.author = authorInput.value;
     markEditorDirty(editor);
   });
 
-  const descriptionInput = textArea(data.description, {
+  const descriptionInput = textArea(data.description ?? '', {
     rows: 3,
-    placeholder: '用 10–300 个字符介绍这本书的内容与适合的读者。',
+    placeholder: '可选，介绍这本书的内容与适合的读者。',
   });
   descriptionInput.addEventListener('input', () => {
     data.description = descriptionInput.value;
     markEditorDirty(editor);
   });
 
-  const yearInput = textInput(data.year, {
-    placeholder: '2026',
-    inputMode: 'numeric',
+  const yearInput = textInput(data.year ?? '', {
+    placeholder: '可选，例如 2026',
   });
   yearInput.addEventListener('input', () => {
     data.year = yearInput.value;
     markEditorDirty(editor);
   });
 
-  const tagsInput = textArea(data.tags.join('\n'), {
+  const tagsInput = textArea((data.tags ?? []).join('\n'), {
     rows: 4,
-    placeholder: 'Java\nSpring Boot\n后端\n每个标签一行，最多 5 个',
+    placeholder: '可选，每个标签一行',
   });
   tagsInput.addEventListener('input', () => {
     data.tags = tagsInput.value
@@ -3419,31 +3435,35 @@ function renderBookEditor(
 
   const coreCard = card(
     '书籍信息',
-    '这些字段决定书架卡片、详情页和在线阅读页面的展示。编辑已有书籍时 URL slug 保持不变。',
+    '仅书籍名称必填（最多 80 个字符），其余信息均可留空；编辑已有书籍时 URL slug 保持不变。',
     [
       el(
         'div',
         { className: 'adm-form-grid' },
-        field('书籍名称', titleInput, { wide: true }),
+        field('书籍名称', titleInput, {
+          wide: true,
+          hint: '必填，最多 80 个字符。',
+        }),
         field(
           editor.mode === 'new' ? 'URL slug / 文件名' : 'URL slug（编辑时固定）',
           slugInput,
           {
+            optional: true,
             hint:
               editor.mode === 'new'
-                ? '只允许小写英文字母、数字与连字符。'
+                ? '可留空，保存时会按书名自动生成；只允许小写英文字母、数字与连字符。'
                 : '避免已有阅读链接失效，后台不修改原文件名与自定义 slug。',
           },
         ),
-        field('作者', authorInput),
-        field('出版年份', yearInput, { hint: '格式：4 位年份，例如 2026。' }),
+        field('作者', authorInput, { optional: true }),
+        field('出版年份', yearInput, { optional: true }),
         field('排序权重', orderInput, {
           optional: true,
           hint: '0–999 的整数，越小越靠前。',
         }),
         field('更新日期', updatedDateInput, { optional: true }),
-        field('书籍简介', descriptionInput, { wide: true }),
-        field('书籍标签', tagsInput, { wide: true }),
+        field('书籍简介', descriptionInput, { wide: true, optional: true }),
+        field('书籍标签', tagsInput, { wide: true, optional: true }),
         el(
           'div',
           { className: 'adm-check-row adm-field--wide' },
@@ -3478,15 +3498,57 @@ function renderBookEditor(
       return;
     }
 
-    void perform('正在校验 PDF 文件…', async () => {
+    void perform('正在校验 PDF 并生成首页封面…', async () => {
       const staged = await stageBookPdf(file);
       editor.data.pdf = staged.referencePath;
+      const currentCover = editor.data.cover?.trim();
+      const shouldGenerateCover =
+        !currentCover || isPdfFirstPageCoverPath(currentCover);
+      let generatedCoverName = '';
+      let coverError: unknown;
+
+      if (shouldGenerateCover) {
+        if (isPdfFirstPageCoverPath(editor.data.cover)) {
+          discardStagedImage('content-cover');
+          editor.data.cover = undefined;
+        }
+
+        try {
+          const coverFile = await renderPdfFirstPageCover(
+            staged.bytes,
+            file.name,
+          );
+          const cover = await stageImage(
+            'content-cover',
+            'book-cover',
+            coverFile,
+          );
+          editor.data.cover = cover.referencePath;
+          generatedCoverName = cover.originalName;
+        } catch (error) {
+          coverError = error;
+        }
+      }
+
       markEditorDirty(editor);
       renderActiveTab();
-      showNotice(
-        `已选择「${file.name}」，保存时会与书籍信息同一次提交。`,
-        'success',
-      );
+
+      if (coverError) {
+        showNotice(
+          `PDF「${file.name}」已保留，但未能自动生成首页封面：${getErrorMessage(coverError)}。可手动上传封面后保存。`,
+          'info',
+        );
+      } else if (generatedCoverName) {
+        showNotice(
+          `已选择「${file.name}」，并自动截取 PDF 第一页作为封面；保存时会一次提交。`,
+          'success',
+        );
+      } else {
+        showNotice(
+          `已选择「${file.name}」，保留当前自定义封面；保存时会一次提交。`,
+          'success',
+        );
+      }
     });
   });
 
@@ -3504,11 +3566,23 @@ function renderBookEditor(
     });
     const removePdf = actionButton('移除待上传 PDF', 'danger', { small: true });
     removePdf.addEventListener('click', () => {
+      const removeAutoCover = isPdfFirstPageCoverPath(editor.data.cover);
       discardStagedBookPdf();
-      editor.data.pdf = '';
+      editor.data.pdf = undefined;
+
+      if (removeAutoCover) {
+        discardStagedImage('content-cover');
+        editor.data.cover = undefined;
+      }
+
       markEditorDirty(editor);
       renderActiveTab();
-      showNotice('已移除待上传 PDF，请重新选择文件。', 'info');
+      showNotice(
+        removeAutoCover
+          ? '已移除待上传 PDF 和由它生成的首页封面。'
+          : '已移除待上传 PDF，请重新选择文件。',
+        'info',
+      );
     });
     pdfDetails.push(
       el(
@@ -3563,7 +3637,7 @@ function renderBookEditor(
 
   const pdfCard = card(
     'PDF 文件与在线阅读',
-    '浏览器只接受真实 PDF 内容（会校验文件头与结束标记），拒绝改后缀的伪文件；上传时使用随机文件名，不覆盖旧版本。',
+    '可选。浏览器只接受真实 PDF 内容（会校验文件头与结束标记）；上传时若未指定自定义封面，会自动截取 PDF 第一页作为封面。',
     [
       el(
         'div',
@@ -3573,7 +3647,7 @@ function renderBookEditor(
           {},
           el('strong', { text: stagedPdf ? '准备上传新 PDF' : data.pdf ? '当前 PDF' : '上传 PDF' }),
           el('p', {
-            text: '最大 25 MB；建议先压缩图片与字体，保证移动端加载速度。',
+            text: '最大 25 MB；上传后可自动生成首页封面，建议先压缩图片与字体。',
           }),
         ),
         uploadButton,
@@ -3600,11 +3674,12 @@ function renderBookEditor(
   });
   const coverCard = card(
     '书籍封面',
-    '可选。上传的图片会写入 src/assets/books/；留空时使用根据书名、作者和年份生成的设计封面。',
+    '可选。上传 PDF 时若未指定自定义封面，会自动截取第一页；手动上传的封面优先级更高。',
     [
       field('封面相对路径', coverInput, {
         wide: true,
-        hint: '可留空使用自动生成的书封设计。',
+        optional: true,
+        hint: '可留空；选择 PDF 后自动生成第一页封面，也可手动填写或上传覆盖。',
       }),
       createCoverEditor(editor, 'book-cover', '书籍封面'),
     ],
@@ -3633,11 +3708,11 @@ function renderBookEditor(
     title: editor.mode === 'new' ? '新建书籍' : `编辑：${data.title || '未命名书籍'}`,
     description:
       editor.mode === 'new'
-        ? '新书默认保存为草稿；上传 PDF 并填写信息后可一次提交。'
+        ? '仅书籍名称必填；其余字段均可留空。上传 PDF 时若未指定封面，会自动截取第一页。'
         : `文件：${editor.originalPath}`,
     backToList: closeEditor,
     saveAction: saveBookEditor,
-    busyLabel: '正在原子提交书籍与 PDF…',
+    busyLabel: '正在原子提交书籍、PDF 与封面…',
     saveLabel: '保存书籍',
     form,
   });
@@ -3657,10 +3732,10 @@ function renderBooksView(container: HTMLElement): void {
         (state.booksStatus === 'published' && !entry.data.draft);
       const haystack = [
         entry.data.title,
-        entry.data.author,
-        entry.data.description,
-        entry.data.tags.join(' '),
-        entry.data.pdf,
+        entry.data.author ?? '',
+        entry.data.description ?? '',
+        (entry.data.tags ?? []).join(' '),
+        entry.data.pdf ?? '',
         effectiveEntrySlug(entry),
       ]
         .join(' ')
@@ -3679,7 +3754,7 @@ function renderBooksView(container: HTMLElement): void {
           el('p', {
             text:
               state.books.length === 0
-                ? '点击“新建书籍”，上传 PDF 并添加第一本在线书籍。'
+                ? '点击“新建书籍”，填写书名即可创建，也可上传 PDF 与封面。'
                 : '调整搜索词或状态筛选后再试。',
           }),
         ),
@@ -3715,19 +3790,31 @@ function renderBooksView(container: HTMLElement): void {
               entry.data.featured
                 ? el('span', { className: 'adm-pill adm-pill--accent', text: '推荐' })
                 : null,
-              el('span', { className: 'adm-pill adm-pill--plain', text: entry.data.year }),
-              el('span', { className: 'adm-pill adm-pill--plain', text: 'PDF' }),
+              entry.data.year
+                ? el('span', { className: 'adm-pill adm-pill--plain', text: entry.data.year })
+                : null,
+              el('span', {
+                className: 'adm-pill adm-pill--plain',
+                text: entry.data.pdf ? 'PDF' : '无 PDF',
+              }),
             ),
             el('h2', { text: entry.data.title }),
-            el('p', { className: 'adm-entry-card__description', text: entry.data.description }),
+            entry.data.description
+              ? el('p', {
+                  className: 'adm-entry-card__description',
+                  text: entry.data.description,
+                })
+              : null,
             el(
               'div',
               { className: 'adm-entry-card__meta' },
               el('code', { text: entry.path }),
-              el('span', { text: `作者: ${entry.data.author}` }),
-              el('span', { text: `PDF: ${entry.data.pdf}` }),
+              entry.data.author
+                ? el('span', { text: `作者: ${entry.data.author}` })
+                : null,
+              el('span', { text: `PDF: ${entry.data.pdf ?? '未上传'}` }),
               el('span', { text: `slug: ${effectiveEntrySlug(entry)}` }),
-              ...entry.data.tags.map((item) =>
+              ...(entry.data.tags ?? []).map((item) =>
                 el('span', { className: 'adm-tag', text: item }),
               ),
             ),

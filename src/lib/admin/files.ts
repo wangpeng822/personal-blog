@@ -110,3 +110,13 @@ export function buildBookPdfLocation(
     referencePath: `/files/books/${filename}`,
   };
 }
+
+export function buildPdfFirstPageCoverName(
+  originalName: string,
+  extension: 'webp' | 'png',
+): string {
+  const base =
+    sanitizeBaseName(originalName).slice(0, 28).replace(/-+$/g, '') || 'book';
+
+  return `${base}-first-page.${extension}`;
+}

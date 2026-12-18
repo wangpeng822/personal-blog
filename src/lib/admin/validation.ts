@@ -152,7 +152,7 @@ function readStringArray(
 ): string[] {
   const value = source[key];
 
-  if (value === undefined && !required) {
+  if ((value === undefined || value === null) && !required) {
     return [];
   }
 
@@ -694,17 +694,22 @@ export function validateBookData(input: unknown): BookData {
   const issues = new IssueCollector();
   const source = asRecord(input, '书籍 frontmatter', issues);
   const title = readString(source, 'title', '书籍名称', issues);
-  const author = readString(source, 'author', '作者', issues);
-  const description = readString(source, 'description', '书籍简介', issues);
+  const author = readOptionalString(source, 'author', '作者', issues);
+  const description = readOptionalString(
+    source,
+    'description',
+    '书籍简介',
+    issues,
+  );
   const yearValue = source.year;
   const year =
     typeof yearValue === 'number'
       ? String(yearValue)
-      : typeof yearValue === 'string'
-        ? yearValue.trim()
-        : '';
-  const tags = readStringArray(source, 'tags', '书籍标签', issues);
-  const pdf = readString(source, 'pdf', 'PDF 文件路径', issues);
+      : readOptionalString(source, 'year', '出版年份', issues);
+  const tags = readStringArray(source, 'tags', '书籍标签', issues).filter(
+    Boolean,
+  );
+  const pdf = readOptionalString(source, 'pdf', 'PDF 文件路径', issues);
   const featured = readBoolean(source, 'featured', '是否推荐', false, issues);
   const updatedDate = readOptionalDate(
     source,
@@ -717,30 +722,8 @@ export function validateBookData(input: unknown): BookData {
   const slug = readOptionalString(source, 'slug', '自定义 slug', issues);
 
   checkLength(title, 'title', '书籍名称', 1, 80, issues);
-  checkLength(author, 'author', '作者', 1, 60, issues);
-  checkLength(description, 'description', '书籍简介', 10, 300, issues);
 
-  if (!/^\d{4}$/.test(year)) {
-    issues.add('year', '出版年份格式应为 4 位数字，例如 2026');
-  }
-
-  if (tags.length > 5) {
-    issues.add('tags', '书籍标签最多允许 5 个');
-  }
-
-  tags.forEach((tag, index) => {
-    checkLength(tag, `tags.${index}`, `第 ${index + 1} 个书籍标签`, 1, 30, issues);
-  });
-
-  if (
-    new Set(tags.map((tag) => tag.toLocaleLowerCase())).size !== tags.length
-  ) {
-    issues.add('tags', '书籍标签不能重复');
-  }
-
-  if (!pdf) {
-    issues.add('pdf', '请上传 PDF 文件');
-  } else if (!isAllowedBookPdfPath(pdf)) {
+  if (pdf && !isAllowedBookPdfPath(pdf)) {
     issues.add(
       'pdf',
       'PDF 文件路径必须位于 /files/books/，并使用小写英文、数字、连字符与 .pdf 后缀',
@@ -782,11 +765,11 @@ export function validateBookData(input: unknown): BookData {
   return {
     ...(slug ? { slug } : {}),
     title,
-    author,
-    description,
-    year,
-    tags,
-    pdf,
+    ...(author ? { author } : {}),
+    ...(description ? { description } : {}),
+    ...(year ? { year } : {}),
+    ...(tags.length > 0 ? { tags } : {}),
+    ...(pdf ? { pdf } : {}),
     featured,
     ...(order !== undefined ? { order } : {}),
     ...(updatedDate ? { updatedDate } : {}),

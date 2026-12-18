@@ -153,18 +153,26 @@ for (const project of publishedProjects) {
 }
 
 for (const book of publishedBooks) {
+  const bookPagePath = join(distDir, 'books', book.slug, 'index.html');
   check(
-    existsSync(join(distDir, 'books', book.slug, 'index.html')),
+    existsSync(bookPagePath),
     `已发布书籍缺少页面：${book.slug}`,
   );
-  check(
-    Boolean(book.pdf) && book.pdf.startsWith('/files/books/'),
-    `已发布书籍 PDF 路径无效：${book.slug}`,
-  );
-  if (book.pdf?.startsWith('/files/books/')) {
+  if (book.pdf) {
     check(
-      existsSync(join(distDir, book.pdf.slice(1))),
-      `已发布书籍缺少 PDF 文件：${book.pdf}`,
+      book.pdf.startsWith('/files/books/'),
+      `已发布书籍 PDF 路径无效：${book.slug}`,
+    );
+    if (book.pdf.startsWith('/files/books/')) {
+      check(
+        existsSync(join(distDir, book.pdf.slice(1))),
+        `已发布书籍缺少 PDF 文件：${book.pdf}`,
+      );
+    }
+  } else if (existsSync(bookPagePath)) {
+    check(
+      read(bookPagePath).includes('PDF 内容准备中'),
+      `无 PDF 的书籍页面缺少准备中文案：${book.slug}`,
     );
   }
 }

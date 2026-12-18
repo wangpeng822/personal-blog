@@ -17,6 +17,8 @@ export const RASTER_FILENAME_PATTERN =
   /^[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?\.(?:png|jpe?g|webp|avif|gif)$/;
 export const PDF_FILENAME_PATTERN =
   /^[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?\.pdf$/;
+export const PDF_FIRST_PAGE_COVER_PATTERN =
+  /^[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?-first-page\.(?:png|jpe?g|webp|avif|gif)$/;
 export const PROFILE_AVATAR_FILENAME_PATTERN =
   /^[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?\.(?:png|jpe?g|webp|avif|gif|svg)$/;
 
@@ -117,6 +119,17 @@ export function isAllowedBookCoverPath(path: string): boolean {
 
   const filename = path.slice(prefix.length);
   return !filename.includes('/') && RASTER_FILENAME_PATTERN.test(filename);
+}
+
+export function isPdfFirstPageCoverPath(path: string | undefined): boolean {
+  const prefix = '../../assets/books/';
+
+  if (!path?.startsWith(prefix)) {
+    return false;
+  }
+
+  const filename = path.slice(prefix.length);
+  return !filename.includes('/') && PDF_FIRST_PAGE_COVER_PATTERN.test(filename);
 }
 
 export function isAllowedBookPdfPath(path: string): boolean {

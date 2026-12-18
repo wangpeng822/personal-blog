@@ -32,7 +32,7 @@ export interface BookLike {
     featured: boolean;
     draft: boolean;
     order?: number;
-    year: string;
+    year?: string;
     updatedDate?: Date;
   };
 }
@@ -47,7 +47,7 @@ function timestamp(value: Date | undefined): number {
   return value ? value.getTime() : 0;
 }
 
-function leadingYear(value: string): number {
+function leadingYear(value: string | undefined): number {
   const match = String(value).match(/\d{4}/);
   return match ? Number(match[0]) : 0;
 }

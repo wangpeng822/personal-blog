@@ -128,6 +128,38 @@ const aboutSchema = z.object({
   title: z.string().trim().min(1).default('关于我'),
 });
 
+const optionalText = z.preprocess(
+  (value) => {
+    if (value === null) {
+      return undefined;
+    }
+
+    if (typeof value === 'number') {
+      return String(value);
+    }
+
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      return trimmed || undefined;
+    }
+
+    return value;
+  },
+  z.string().optional(),
+);
+
+const bookTagsSchema = z
+  .preprocess(
+    (value) =>
+      Array.isArray(value)
+        ? value.filter(
+            (tag) => typeof tag !== 'string' || tag.trim().length > 0,
+          )
+        : value,
+    z.array(z.string().trim()),
+  )
+  .default([]);
+
 const bookSchema = z.object({
   slug: z
     .string()
@@ -137,35 +169,16 @@ const bookSchema = z.object({
     )
     .optional(),
   title: z.string().trim().min(1, '书籍名称不能为空').max(80, '书籍名称不能超过 80 个字符'),
-  author: z.string().trim().min(1, '作者不能为空').max(60, '作者不能超过 60 个字符'),
-  description: z
-    .string()
-    .trim()
-    .min(10, '书籍简介至少需要 10 个字符')
-    .max(300, '书籍简介不能超过 300 个字符'),
-  year: z.preprocess(
-    (value) => (typeof value === 'number' ? String(value) : value),
-    z
-      .string()
-      .trim()
-      .regex(/^\d{4}$/, '出版年份格式应为 4 位数字，例如 2026'),
+  author: optionalText,
+  description: optionalText,
+  year: optionalText,
+  tags: bookTagsSchema,
+  pdf: optionalText.refine(
+    (value) =>
+      !value ||
+      /^\/files\/books\/[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?\.pdf$/.test(value),
+    'PDF 路径必须位于 /files/books/ 且使用小写英文、数字、连字符与 .pdf 后缀',
   ),
-  tags: z
-    .array(z.string().trim().min(1).max(30))
-    .max(5, '最多允许 5 个书籍标签')
-    .default([])
-    .refine(
-      (tags) =>
-        new Set(tags.map((tag) => tag.toLocaleLowerCase())).size === tags.length,
-      '书籍标签不能重复',
-    ),
-  pdf: z
-    .string()
-    .trim()
-    .regex(
-      /^\/files\/books\/[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?\.pdf$/,
-      'PDF 路径必须位于 /files/books/ 且使用小写英文、数字、连字符与 .pdf 后缀',
-    ),
   featured: z.boolean().default(false),
   order: z.number().int().min(0).max(999).optional(),
   updatedDate: z.coerce.date().optional(),
