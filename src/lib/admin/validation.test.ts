@@ -115,10 +115,15 @@ describe('profile validation', () => {
     );
     const profile = validateProfileData(raw);
 
-    expect(profile.name).toBe('行星');
-    expect(profile.location).toBe('中国 · 杭州');
-    expect(profile.socials[0]?.url).toBe('https://github.com/wangpeng822');
-    expect(profile.email).toBe('zhouxingxing822@Gmail.com');
+    expect(profile.name).toBe(String(raw.name).trim());
+    expect(profile.location).toBe(String(raw.location).trim());
+    expect(profile.avatar).toBe(raw.avatar);
+    expect(profile.email).toBe(raw.email);
+    expect(
+      profile.socials.some(
+        (social) => social.url === 'https://github.com/wangpeng822',
+      ),
+    ).toBe(true);
   });
 
   it('trims strings and accepts mailto social links', () => {
