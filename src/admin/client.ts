@@ -3218,6 +3218,30 @@ async function saveBookEditor(): Promise<void> {
 
   const app = requireAppState();
   const validated = validateBookData(editor.data);
+  let autoCoverNote = '';
+
+  if (
+    validated.pdf &&
+    !validated.cover &&
+    state.stagedBookPdf &&
+    validated.pdf === state.stagedBookPdf.referencePath
+  ) {
+    try {
+      const coverFile = await renderPdfFirstPageCover(
+        state.stagedBookPdf.bytes,
+        state.stagedBookPdf.originalName,
+      );
+      const cover = await stageImage(
+        'content-cover',
+        'book-cover',
+        coverFile,
+      );
+      validated.cover = cover.referencePath;
+    } catch {
+      autoCoverNote = ' PDF 首页封面生成失败，当前使用几何封面。';
+    }
+  }
+
   editor.data = validated;
   let path: string;
   let expectedSha: string | null = null;
@@ -3315,7 +3339,7 @@ async function saveBookEditor(): Promise<void> {
   );
   handleCommitSuccess(
     result,
-    `书籍「${validated.title}」已${editor.mode === 'new' ? '创建' : '保存'}。内容与页面会在 GitHub Actions 完成后上线。`,
+    `书籍「${validated.title}」已${editor.mode === 'new' ? '创建' : '保存'}。内容与页面会在 GitHub Actions 完成后上线。${autoCoverNote}`,
     'content',
   );
 }
