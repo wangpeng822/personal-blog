@@ -21,12 +21,19 @@ import {
   batchEntryKey,
   buildBatchConfirmation,
   buildBatchCommitMessage,
+  buildGithubProjectsHiddenUpdate,
   collectBatchChanges,
   findBatchPut,
   removeBatchEntry,
   upsertBatchEntry,
   type BatchChangeEntry,
+  type GithubRepositoryBatchReference,
 } from '../lib/admin/batch';
+import {
+  GITHUB_FULL_NAME_PATTERN,
+  parseGithubProjectsHiddenState,
+  summarizeGithubProjectSync,
+} from '../lib/admin/github-projects';
 import {
   buildImageLocation,
   prepareRasterImage,
@@ -43,6 +50,8 @@ import {
   ABOUT_PATH,
   BOOKS_DIRECTORY,
   CONTENT_PATH_PATTERN,
+  GITHUB_PROJECTS_HIDDEN_PATH,
+  GITHUB_PROJECTS_STATE_PATH,
   POSTS_DIRECTORY,
   PROFILE_PATH,
   PROJECTS_DIRECTORY,
@@ -135,6 +144,7 @@ interface PendingBatchEntry extends BatchChangeEntry {
   body: string;
   extra: ExtraRecord;
   draft: boolean;
+  githubRepository?: GithubRepositoryBatchReference;
 }
 
 interface StagedImage {
@@ -1131,6 +1141,20 @@ function commitPendingBatch(): void {
   void perform('正在统一提交待处理内容…', async () => {
     const app = requireAppState();
     const changes = collectBatchChanges(entries);
+    const hiddenUpdate = buildGithubProjectsHiddenUpdate(
+      app.repo.files.get(GITHUB_PROJECTS_HIDDEN_PATH)?.content,
+      entries,
+    );
+
+    if (hiddenUpdate) {
+      changes.push({
+        action: 'put',
+        path: GITHUB_PROJECTS_HIDDEN_PATH,
+        content: hiddenUpdate,
+        expectedSha: app.client.getBlobSha(GITHUB_PROJECTS_HIDDEN_PATH),
+      });
+    }
+
     const result = await app.client.commit(
       changes,
       buildBatchCommitMessage(entries),
@@ -2175,6 +2199,26 @@ function effectiveEntrySlug(
   return entry.data.slug?.trim() || effectiveSlugFromPath(entry.path);
 }
 
+function githubRepositoryFromExtra(
+  extra: ExtraRecord,
+): GithubRepositoryBatchReference | null {
+  const id = extra.githubRepoId;
+  const fullName = extra.githubFullName;
+
+  if (
+    extra.githubAutoSync !== true ||
+    typeof id !== 'number' ||
+    !Number.isSafeInteger(id) ||
+    id <= 0 ||
+    typeof fullName !== 'string' ||
+    !GITHUB_FULL_NAME_PATTERN.test(fullName)
+  ) {
+    return null;
+  }
+
+  return { id, fullName };
+}
+
 function assertSlugAvailable(
   kind: 'post' | 'project' | 'book',
   slug: string,
@@ -2731,12 +2775,22 @@ function deleteContentEntry(
   const pdfShared = bookPdf
     ? isBookPdfReferenced(bookPdf, entry.path)
     : false;
+  const githubRepository =
+    kind === 'project'
+      ? githubRepositoryFromExtra(
+          (entry as ContentEntry<ProjectData>).extra,
+        )
+      : null;
   const confirmed = window.confirm(
     `确定将${noun}「${entry.data.title}」加入待删除队列吗？\n\n${
       bookPdf && !pdfShared
         ? '统一提交后，对应的 PDF 文件也会一并从仓库删除。'
         : ''
-    }不会立即删除；点击顶部“统一提交”后才会写入 GitHub，公开页面会在 Actions 完成后移除。需要时可在 GitHub 提交历史中恢复。`,
+    }不会立即删除；点击顶部“统一提交”后才会写入 GitHub，公开页面会在 Actions 完成后移除。${
+      githubRepository
+        ? '\n\n这是 GitHub 自动同步项目：统一提交后还会写入隐藏名单，后续每日同步不会重新导入。'
+        : ''
+    }需要时可在 GitHub 提交历史中恢复。`,
   );
 
   if (!confirmed) {
@@ -2784,6 +2838,7 @@ function deleteContentEntry(
     body: entry.body,
     extra: clone(entry.extra),
     draft: entry.data.draft,
+    githubRepository: githubRepository ?? undefined,
   });
   renderActiveTab();
   updateShellMeta();
@@ -3416,19 +3471,60 @@ function renderProjectEditor(
     coverCard,
     bodyCard,
   );
+  const githubRepository =
+    editor.mode === 'edit' ? githubRepositoryFromExtra(editor.extra) : null;
   makeEditorShell(container, {
     eyebrow: editor.mode === 'new' ? 'NEW PROJECT' : 'EDIT PROJECT',
     title: editor.mode === 'new' ? '新建项目' : `编辑：${data.title || '未命名项目'}`,
     description:
       editor.mode === 'new'
         ? '新项目默认保存为草稿；填写完整案例后加入待提交队列，最后统一提交。'
-        : `文件：${editor.originalPath}`,
+        : githubRepository
+          ? `GitHub 自动同步仓库：${githubRepository.fullName}。每日更新仓库地址与基础信息，手动修改过的字段会保留。文件：${editor.originalPath}`
+          : `文件：${editor.originalPath}`,
     backToList: closeEditor,
     saveAction: saveProjectEditor,
     busyLabel: '正在加入待提交队列…',
     saveLabel: '加入待提交',
     form,
   });
+}
+
+function describeGithubProjectSync(): string {
+  const summary = summarizeGithubProjectSync(
+    state.repo?.files.get(GITHUB_PROJECTS_STATE_PATH)?.content,
+  );
+  let hiddenCount = 0;
+
+  try {
+    hiddenCount = parseGithubProjectsHiddenState(
+      state.repo?.files.get(GITHUB_PROJECTS_HIDDEN_PATH)?.content,
+    ).repositories.length;
+  } catch {
+    hiddenCount = 0;
+  }
+
+  const base =
+    'GitHub 公开仓库每天自动同步；后台删除会自动写入隐藏名单，后续同步不会重新导入。';
+
+  if (!summary) {
+    return base;
+  }
+
+  const syncedAt = new Date(summary.syncedAt);
+  const timeLabel = Number.isNaN(syncedAt.getTime())
+    ? '时间未知'
+    : syncedAt.toLocaleString('zh-CN', {
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+
+  return `GitHub 公开仓库每天自动同步（@${summary.owner}，上次更新 ${timeLabel}，共 ${summary.repositoryCount} 个仓库${
+    hiddenCount > 0 ? `，其中隐藏 ${hiddenCount} 个` : ''
+  }）。后台删除会写入隐藏名单，后续同步不会重新导入。`;
 }
 
 function renderProjectsView(container: HTMLElement): void {
@@ -3479,6 +3575,7 @@ function renderProjectsView(container: HTMLElement): void {
         text: `显示 ${filtered.length} / ${state.projects.length} 个项目`,
       }),
       ...filtered.map((entry) => {
+        const githubRepository = githubRepositoryFromExtra(entry.extra);
         const editButton = actionButton('编辑', 'secondary', { small: true });
         editButton.addEventListener('click', () => openProjectEditor(entry));
         const deleteButton = actionButton('删除', 'danger', { small: true });
@@ -3503,6 +3600,13 @@ function renderProjectsView(container: HTMLElement): void {
                 : null,
               el('span', { className: 'adm-pill adm-pill--plain', text: entry.data.type }),
               el('span', { className: 'adm-pill adm-pill--plain', text: entry.data.year }),
+              githubRepository
+                ? el('span', {
+                    className: 'adm-pill adm-pill--plain',
+                    text: 'GitHub 同步',
+                    attrs: { title: githubRepository.fullName },
+                  })
+                : null,
             ),
             el('h2', { text: entry.data.title }),
             el('p', { className: 'adm-entry-card__description', text: entry.data.summary }),
@@ -3548,7 +3652,7 @@ function renderProjectsView(container: HTMLElement): void {
       pageHeader(
         'WORKS / PROJECTS',
         '开源与项目',
-        '用同一套字段管理产品、开源仓库、实验与合作项目。修改先进入待提交队列，可统一提交一次后热更新。',
+        describeGithubProjectSync(),
         [newButton],
       ),
       renderPendingPanel('project'),

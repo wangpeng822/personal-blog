@@ -1,0 +1,498 @@
+{
+  "version": 1,
+  "owner": "wangpeng822",
+  "syncedAt": "2026-12-19T02:37:25.823Z",
+  "repositories": [
+    {
+      "id": 1241548711,
+      "fullName": "wangpeng822/OCR-Visual-recognition",
+      "name": "OCR-Visual-recognition",
+      "path": "src/content/projects/ocr-visual-recognition.mdx",
+      "htmlUrl": "https://github.com/wangpeng822/OCR-Visual-recognition",
+      "homepage": "",
+      "managed": {
+        "data": {
+          "title": "OCR-Visual-recognition",
+          "summary": "基于 Python 开发一个OCR视觉识别 Windows 桌面程序",
+          "type": "open-source",
+          "year": "2026",
+          "role": "维护者",
+          "status": "live",
+          "stack": [
+            "Python"
+          ],
+          "links": {
+            "repo": "https://github.com/wangpeng822/OCR-Visual-recognition"
+          },
+          "featured": false,
+          "accent": "blue",
+          "linkMode": "internal",
+          "highlights": [
+            "主语言：Python"
+          ],
+          "updatedDate": "2026-05-25",
+          "draft": false,
+          "githubRepoId": 1241548711,
+          "githubFullName": "wangpeng822/OCR-Visual-recognition",
+          "githubAutoSync": true
+        },
+        "body": "## 项目概览\n\n基于 Python 开发一个OCR视觉识别 Windows 桌面程序\n\n> 此条目由 GitHub 仓库 `wangpeng822/OCR-Visual-recognition`自动同步。仓库信息每日更新，在后台手动修改的字段会被保留。\n\n## 技术栈\n\n- Python\n\n## 仓库信息\n\n- 主语言：Python\n- GitHub Stars：0\n- GitHub Forks：0\n- 仓库地址：https://github.com/wangpeng822/OCR-Visual-recognition\n"
+      }
+    },
+    {
+      "id": 1256970832,
+      "fullName": "wangpeng822/ai-image-search",
+      "name": "ai-image-search",
+      "path": "src/content/projects/ai-image-search.mdx",
+      "htmlUrl": "https://github.com/wangpeng822/ai-image-search",
+      "homepage": "",
+      "managed": {
+        "data": {
+          "title": "ai-image-search",
+          "summary": "融入AIagent实现上传图片解析到向量数据库实现文搜图和图搜图",
+          "type": "open-source",
+          "year": "2026",
+          "role": "维护者",
+          "status": "live",
+          "stack": [
+            "Java"
+          ],
+          "links": {
+            "repo": "https://github.com/wangpeng822/ai-image-search"
+          },
+          "featured": false,
+          "accent": "coral",
+          "linkMode": "internal",
+          "highlights": [
+            "主语言：Java",
+            "📄 开源协议：MIT"
+          ],
+          "updatedDate": "2026-06-03",
+          "draft": false,
+          "githubRepoId": 1256970832,
+          "githubFullName": "wangpeng822/ai-image-search",
+          "githubAutoSync": true
+        },
+        "body": "## 项目概览\n\n融入AIagent实现上传图片解析到向量数据库实现文搜图和图搜图\n\n> 此条目由 GitHub 仓库 `wangpeng822/ai-image-search`自动同步。仓库信息每日更新，在后台手动修改的字段会被保留。\n\n## 技术栈\n\n- Java\n\n## 仓库信息\n\n- 主语言：Java\n- 开源协议：MIT\n- GitHub Stars：0\n- GitHub Forks：0\n- 仓库地址：https://github.com/wangpeng822/ai-image-search\n"
+      }
+    },
+    {
+      "id": 1268201731,
+      "fullName": "wangpeng822/harness_engineering_guide",
+      "name": "harness_engineering_guide",
+      "path": "src/content/projects/harness-engineering-guide.mdx",
+      "htmlUrl": "https://github.com/wangpeng822/harness_engineering_guide",
+      "homepage": "https://yeasy.gitbook.io/harness_engineering_guide",
+      "managed": {
+        "data": {
+          "title": "harness_engineering_guide",
+          "summary": "智能体 = 大模型 + Harness。深入剖析 Harness 工程原理、设计、实现与实践！",
+          "type": "open-source",
+          "year": "2026",
+          "role": "维护者",
+          "status": "live",
+          "stack": [
+            "Python"
+          ],
+          "links": {
+            "repo": "https://github.com/wangpeng822/harness_engineering_guide",
+            "demo": "https://yeasy.gitbook.io/harness_engineering_guide"
+          },
+          "featured": false,
+          "accent": "blue",
+          "linkMode": "internal",
+          "highlights": [
+            "主语言：Python",
+            "🔗 项目主页：https://yeasy.gitbook.io/harness_engineering_guide"
+          ],
+          "updatedDate": "2026-12-03",
+          "draft": false,
+          "githubRepoId": 1268201731,
+          "githubFullName": "wangpeng822/harness_engineering_guide",
+          "githubAutoSync": true
+        },
+        "body": "## 项目概览\n\n智能体 = 大模型 + Harness。深入剖析 Harness 工程原理、设计、实现与实践！\n\n> 此条目由 GitHub 仓库 `wangpeng822/harness_engineering_guide`自动同步。仓库信息每日更新，在后台手动修改的字段会被保留。\n\n## 技术栈\n\n- Python\n\n## 仓库信息\n\n- 主语言：Python\n- GitHub Stars：0\n- GitHub Forks：0\n- 仓库地址：https://github.com/wangpeng822/harness_engineering_guide\n"
+      }
+    },
+    {
+      "id": 1269664970,
+      "fullName": "wangpeng822/rustlings",
+      "name": "rustlings",
+      "path": "src/content/projects/rustlings.mdx",
+      "htmlUrl": "https://github.com/wangpeng822/rustlings",
+      "homepage": "https://rustlings.rust-lang.org",
+      "managed": {
+        "data": {
+          "title": "rustlings",
+          "summary": ":crab: Small exercises to get you used to reading and writing Rust code!",
+          "type": "open-source",
+          "year": "2026",
+          "role": "维护者",
+          "status": "live",
+          "stack": [
+            "开源项目",
+            "GitHub"
+          ],
+          "links": {
+            "repo": "https://github.com/wangpeng822/rustlings",
+            "demo": "https://rustlings.rust-lang.org/"
+          },
+          "featured": false,
+          "accent": "blue",
+          "linkMode": "internal",
+          "highlights": [
+            "📄 开源协议：MIT",
+            "🔗 项目主页：https://rustlings.rust-lang.org/"
+          ],
+          "updatedDate": "2026-05-25",
+          "draft": false,
+          "githubRepoId": 1269664970,
+          "githubFullName": "wangpeng822/rustlings",
+          "githubAutoSync": true
+        },
+        "body": "## 项目概览\n\n:crab: Small exercises to get you used to reading and writing Rust code!\n\n> 此条目由 GitHub 仓库 `wangpeng822/rustlings`自动同步。仓库信息每日更新，在后台手动修改的字段会被保留。\n\n## 技术栈\n\n- 开源项目\n- GitHub\n\n## 仓库信息\n\n- 开源协议：MIT\n- GitHub Stars：0\n- GitHub Forks：0\n- 仓库地址：https://github.com/wangpeng822/rustlings\n"
+      }
+    },
+    {
+      "id": 1269788401,
+      "fullName": "wangpeng822/codex",
+      "name": "codex",
+      "path": "src/content/projects/codex.mdx",
+      "htmlUrl": "https://github.com/wangpeng822/codex",
+      "homepage": "",
+      "managed": {
+        "data": {
+          "title": "codex",
+          "summary": "Lightweight coding agent that runs in your terminal",
+          "type": "open-source",
+          "year": "2026",
+          "role": "维护者",
+          "status": "live",
+          "stack": [
+            "Rust"
+          ],
+          "links": {
+            "repo": "https://github.com/wangpeng822/codex"
+          },
+          "featured": false,
+          "accent": "lavender",
+          "linkMode": "internal",
+          "highlights": [
+            "主语言：Rust",
+            "📄 开源协议：Apache-2.0"
+          ],
+          "updatedDate": "2026-09-24",
+          "draft": false,
+          "githubRepoId": 1269788401,
+          "githubFullName": "wangpeng822/codex",
+          "githubAutoSync": true
+        },
+        "body": "## 项目概览\n\nLightweight coding agent that runs in your terminal\n\n> 此条目由 GitHub 仓库 `wangpeng822/codex`自动同步。仓库信息每日更新，在后台手动修改的字段会被保留。\n\n## 技术栈\n\n- Rust\n\n## 仓库信息\n\n- 主语言：Rust\n- 开源协议：Apache-2.0\n- GitHub Stars：0\n- GitHub Forks：0\n- 仓库地址：https://github.com/wangpeng822/codex\n"
+      }
+    },
+    {
+      "id": 1355372676,
+      "fullName": "wangpeng822/OpenViking",
+      "name": "OpenViking",
+      "path": "src/content/projects/openviking.mdx",
+      "htmlUrl": "https://github.com/wangpeng822/OpenViking",
+      "homepage": "https://openviking.ai/",
+      "managed": {
+        "data": {
+          "title": "OpenViking",
+          "summary": "Self-evolving Context Database for AI Agents. Unify Agent Memory, Knowledge RAG and Skills.",
+          "type": "open-source",
+          "year": "2026",
+          "role": "维护者",
+          "status": "live",
+          "stack": [
+            "Python"
+          ],
+          "links": {
+            "repo": "https://github.com/wangpeng822/OpenViking",
+            "demo": "https://openviking.ai/"
+          },
+          "featured": false,
+          "accent": "blue",
+          "linkMode": "internal",
+          "highlights": [
+            "主语言：Python",
+            "📄 开源协议：AGPL-3.0",
+            "🔗 项目主页：https://openviking.ai/"
+          ],
+          "updatedDate": "2026-10-08",
+          "draft": false,
+          "githubRepoId": 1355372676,
+          "githubFullName": "wangpeng822/OpenViking",
+          "githubAutoSync": true
+        },
+        "body": "## 项目概览\n\nSelf-evolving Context Database for AI Agents. Unify Agent Memory, Knowledge RAG and Skills.\n\n> 此条目由 GitHub 仓库 `wangpeng822/OpenViking`自动同步。仓库信息每日更新，在后台手动修改的字段会被保留。\n\n## 技术栈\n\n- Python\n\n## 仓库信息\n\n- 主语言：Python\n- 开源协议：AGPL-3.0\n- GitHub Stars：0\n- GitHub Forks：0\n- 仓库地址：https://github.com/wangpeng822/OpenViking\n"
+      }
+    },
+    {
+      "id": 1355706100,
+      "fullName": "wangpeng822/CL4R1T4S",
+      "name": "CL4R1T4S",
+      "path": "src/content/projects/cl4r1t4s.mdx",
+      "htmlUrl": "https://github.com/wangpeng822/CL4R1T4S",
+      "homepage": "",
+      "managed": {
+        "data": {
+          "title": "CL4R1T4S",
+          "summary": "LEAKED SYSTEM PROMPTS FOR CHATGPT, CLAUDE, GEMINI, GROK, PERPLEXITY, CURSOR, LOVABLE, REPLIT, AND MORE! - AI SYSTEMS TRANSPARENCY FOR ALL! 👐",
+          "type": "open-source",
+          "year": "2026",
+          "role": "维护者",
+          "status": "live",
+          "stack": [
+            "开源项目",
+            "GitHub"
+          ],
+          "links": {
+            "repo": "https://github.com/wangpeng822/CL4R1T4S"
+          },
+          "featured": false,
+          "accent": "blue",
+          "linkMode": "internal",
+          "highlights": [
+            "📄 开源协议：AGPL-3.0"
+          ],
+          "updatedDate": "2026-09-01",
+          "draft": false,
+          "githubRepoId": 1355706100,
+          "githubFullName": "wangpeng822/CL4R1T4S",
+          "githubAutoSync": true
+        },
+        "body": "## 项目概览\n\nLEAKED SYSTEM PROMPTS FOR CHATGPT, CLAUDE, GEMINI, GROK, PERPLEXITY, CURSOR, LOVABLE, REPLIT, AND MORE! - AI SYSTEMS TRANSPARENCY FOR ALL! 👐\n\n> 此条目由 GitHub 仓库 `wangpeng822/CL4R1T4S`自动同步。仓库信息每日更新，在后台手动修改的字段会被保留。\n\n## 技术栈\n\n- 开源项目\n- GitHub\n\n## 仓库信息\n\n- 开源协议：AGPL-3.0\n- GitHub Stars：0\n- GitHub Forks：0\n- 仓库地址：https://github.com/wangpeng822/CL4R1T4S\n"
+      }
+    },
+    {
+      "id": 1356894638,
+      "fullName": "wangpeng822/reactive-streams-jvm",
+      "name": "reactive-streams-jvm",
+      "path": "src/content/projects/reactive-streams-jvm.mdx",
+      "htmlUrl": "https://github.com/wangpeng822/reactive-streams-jvm",
+      "homepage": "http://www.reactive-streams.org/",
+      "managed": {
+        "data": {
+          "title": "reactive-streams-jvm",
+          "summary": "Reactive Streams Specification for the JVM",
+          "type": "open-source",
+          "year": "2026—2024",
+          "role": "维护者",
+          "status": "live",
+          "stack": [
+            "开源项目",
+            "GitHub"
+          ],
+          "links": {
+            "repo": "https://github.com/wangpeng822/reactive-streams-jvm",
+            "demo": "http://www.reactive-streams.org/"
+          },
+          "featured": false,
+          "accent": "blue",
+          "linkMode": "internal",
+          "highlights": [
+            "📄 开源协议：MIT-0",
+            "🔗 项目主页：http://www.reactive-streams.org/"
+          ],
+          "updatedDate": "2024-03-13",
+          "draft": false,
+          "githubRepoId": 1356894638,
+          "githubFullName": "wangpeng822/reactive-streams-jvm",
+          "githubAutoSync": true
+        },
+        "body": "## 项目概览\n\nReactive Streams Specification for the JVM\n\n> 此条目由 GitHub 仓库 `wangpeng822/reactive-streams-jvm`自动同步。仓库信息每日更新，在后台手动修改的字段会被保留。\n\n## 技术栈\n\n- 开源项目\n- GitHub\n\n## 仓库信息\n\n- 开源协议：MIT-0\n- GitHub Stars：0\n- GitHub Forks：0\n- 仓库地址：https://github.com/wangpeng822/reactive-streams-jvm\n"
+      }
+    },
+    {
+      "id": 1451029217,
+      "fullName": "wangpeng822/xfg-coding-map-skills",
+      "name": "xfg-coding-map-skills",
+      "path": "src/content/projects/xfg-coding-map-skills.mdx",
+      "htmlUrl": "https://github.com/wangpeng822/xfg-coding-map-skills",
+      "homepage": "",
+      "managed": {
+        "data": {
+          "title": "xfg-coding-map-skills",
+          "summary": "Spec 规约编程 - Code Map · 代码地图生成技能 skills",
+          "type": "open-source",
+          "year": "2026",
+          "role": "维护者",
+          "status": "live",
+          "stack": [
+            "HTML"
+          ],
+          "links": {
+            "repo": "https://github.com/wangpeng822/xfg-coding-map-skills"
+          },
+          "featured": false,
+          "accent": "blue",
+          "linkMode": "internal",
+          "highlights": [
+            "主语言：HTML"
+          ],
+          "updatedDate": "2026-11-09",
+          "draft": false,
+          "githubRepoId": 1451029217,
+          "githubFullName": "wangpeng822/xfg-coding-map-skills",
+          "githubAutoSync": true
+        },
+        "body": "## 项目概览\n\nSpec 规约编程 - Code Map · 代码地图生成技能 skills\n\n> 此条目由 GitHub 仓库 `wangpeng822/xfg-coding-map-skills`自动同步。仓库信息每日更新，在后台手动修改的字段会被保留。\n\n## 技术栈\n\n- HTML\n\n## 仓库信息\n\n- 主语言：HTML\n- GitHub Stars：0\n- GitHub Forks：0\n- 仓库地址：https://github.com/wangpeng822/xfg-coding-map-skills\n"
+      }
+    },
+    {
+      "id": 1459374893,
+      "fullName": "wangpeng822/blogs",
+      "name": "blogs",
+      "path": "src/content/projects/blogs.mdx",
+      "htmlUrl": "https://github.com/wangpeng822/blogs",
+      "homepage": "",
+      "managed": {
+        "data": {
+          "title": "blogs",
+          "summary": "blogs 是一个基于 TypeScript 构建的公开项目。",
+          "type": "open-source",
+          "year": "2026",
+          "role": "维护者",
+          "status": "live",
+          "stack": [
+            "TypeScript"
+          ],
+          "links": {
+            "repo": "https://github.com/wangpeng822/blogs"
+          },
+          "featured": false,
+          "accent": "blue",
+          "linkMode": "internal",
+          "highlights": [
+            "主语言：TypeScript",
+            "📄 开源协议：MIT"
+          ],
+          "updatedDate": "2026-11-16",
+          "draft": false,
+          "githubRepoId": 1459374893,
+          "githubFullName": "wangpeng822/blogs",
+          "githubAutoSync": true
+        },
+        "body": "## 项目概览\n\nblogs 是一个基于 TypeScript 构建的公开项目。\n\n> 此条目由 GitHub 仓库 `wangpeng822/blogs`自动同步。仓库信息每日更新，在后台手动修改的字段会被保留。\n\n## 技术栈\n\n- TypeScript\n\n## 仓库信息\n\n- 主语言：TypeScript\n- 开源协议：MIT\n- GitHub Stars：0\n- GitHub Forks：0\n- 仓库地址：https://github.com/wangpeng822/blogs\n"
+      }
+    },
+    {
+      "id": 1461433469,
+      "fullName": "wangpeng822/FastapiAdmin",
+      "name": "FastapiAdmin",
+      "path": "src/content/projects/fastapiadmin.mdx",
+      "htmlUrl": "https://github.com/wangpeng822/FastapiAdmin",
+      "homepage": "http://service.fastapiadmin.com",
+      "managed": {
+        "data": {
+          "title": "FastapiAdmin",
+          "summary": "FastapiAdmin 是一套完全开源的快速开发平台，提供免费使用。它结合了现代、高性能的技术栈，后端采用Fastapi + SQLAlchemy，前端采用基于 vue3 + typescript + vite + pinia + Element-Plus。旨在帮助开发者快速搭建高质量的中后台系统。",
+          "type": "open-source",
+          "year": "2026",
+          "role": "维护者",
+          "status": "live",
+          "stack": [
+            "开源项目",
+            "GitHub"
+          ],
+          "links": {
+            "repo": "https://github.com/wangpeng822/FastapiAdmin",
+            "demo": "http://service.fastapiadmin.com/"
+          },
+          "featured": false,
+          "accent": "blue",
+          "linkMode": "internal",
+          "highlights": [
+            "📄 开源协议：MIT",
+            "🔗 项目主页：http://service.fastapiadmin.com/"
+          ],
+          "updatedDate": "2026-11-16",
+          "draft": false,
+          "githubRepoId": 1461433469,
+          "githubFullName": "wangpeng822/FastapiAdmin",
+          "githubAutoSync": true
+        },
+        "body": "## 项目概览\n\nFastapiAdmin 是一套完全开源的快速开发平台，提供免费使用。它结合了现代、高性能的技术栈，后端采用Fastapi + SQLAlchemy，前端采用基于 vue3 + typescript + vite + pinia + Element-Plus。旨在帮助开发者快速搭建高质量的中后台系统。\n\n> 此条目由 GitHub 仓库 `wangpeng822/FastapiAdmin`自动同步。仓库信息每日更新，在后台手动修改的字段会被保留。\n\n## 技术栈\n\n- 开源项目\n- GitHub\n\n## 仓库信息\n\n- 开源协议：MIT\n- GitHub Stars：0\n- GitHub Forks：0\n- 仓库地址：https://github.com/wangpeng822/FastapiAdmin\n"
+      }
+    },
+    {
+      "id": 1480908487,
+      "fullName": "wangpeng822/CozyClay",
+      "name": "CozyClay",
+      "path": "src/content/projects/cozyclay.mdx",
+      "htmlUrl": "https://github.com/wangpeng822/CozyClay",
+      "homepage": "https://cozyclay.org",
+      "managed": {
+        "data": {
+          "title": "CozyClay",
+          "summary": "Open source previs software in the browser: block a scene, pose characters, author camera moves and cuts, then take the same shots to an AI video model.",
+          "type": "open-source",
+          "year": "2026",
+          "role": "维护者",
+          "status": "live",
+          "stack": [
+            "开源项目",
+            "GitHub"
+          ],
+          "links": {
+            "repo": "https://github.com/wangpeng822/CozyClay",
+            "demo": "https://cozyclay.org/"
+          },
+          "featured": false,
+          "accent": "blue",
+          "linkMode": "internal",
+          "highlights": [
+            "📄 开源协议：AGPL-3.0",
+            "🔗 项目主页：https://cozyclay.org/"
+          ],
+          "updatedDate": "2026-12-02",
+          "draft": false,
+          "githubRepoId": 1480908487,
+          "githubFullName": "wangpeng822/CozyClay",
+          "githubAutoSync": true
+        },
+        "body": "## 项目概览\n\nOpen source previs software in the browser: block a scene, pose characters, author camera moves and cuts, then take the same shots to an AI video model.\n\n> 此条目由 GitHub 仓库 `wangpeng822/CozyClay`自动同步。仓库信息每日更新，在后台手动修改的字段会被保留。\n\n## 技术栈\n\n- 开源项目\n- GitHub\n\n## 仓库信息\n\n- 开源协议：AGPL-3.0\n- GitHub Stars：0\n- GitHub Forks：0\n- 仓库地址：https://github.com/wangpeng822/CozyClay\n"
+      }
+    },
+    {
+      "id": 1501541173,
+      "fullName": "wangpeng822/personal-blog",
+      "name": "personal-blog",
+      "path": "src/content/projects/personal-blog.mdx",
+      "htmlUrl": "https://github.com/wangpeng822/personal-blog",
+      "homepage": "https://wangpeng822.github.io/personal-blog/",
+      "managed": {
+        "data": {
+          "title": "personal-blog",
+          "summary": "Personal blog, project portfolio and secure static content studio built with Astro.",
+          "type": "open-source",
+          "year": "2026",
+          "role": "维护者",
+          "status": "live",
+          "stack": [
+            "TypeScript"
+          ],
+          "links": {
+            "repo": "https://github.com/wangpeng822/personal-blog",
+            "demo": "https://wangpeng822.github.io/personal-blog/"
+          },
+          "featured": false,
+          "accent": "blue",
+          "linkMode": "internal",
+          "highlights": [
+            "主语言：TypeScript",
+            "🔗 项目主页：https://wangpeng822.github.io/personal-blog/"
+          ],
+          "updatedDate": "2026-12-19",
+          "draft": false,
+          "githubRepoId": 1501541173,
+          "githubFullName": "wangpeng822/personal-blog",
+          "githubAutoSync": true
+        },
+        "body": "## 项目概览\n\nPersonal blog, project portfolio and secure static content studio built with Astro.\n\n> 此条目由 GitHub 仓库 `wangpeng822/personal-blog`自动同步。仓库信息每日更新，在后台手动修改的字段会被保留。\n\n## 技术栈\n\n- TypeScript\n\n## 仓库信息\n\n- 主语言：TypeScript\n- GitHub Stars：0\n- GitHub Forks：0\n- 仓库地址：https://github.com/wangpeng822/personal-blog\n"
+      }
+    }
+  ]
+}

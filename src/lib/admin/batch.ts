@@ -1,4 +1,9 @@
 import type { CommitChange } from './types';
+import {
+  parseGithubProjectsHiddenState,
+  serializeGithubProjectsHiddenState,
+  type GithubProjectHiddenState,
+} from './github-projects';
 import { ValidationError } from './validation';
 
 export type BatchEntryKind = 'post' | 'project' | 'book';
@@ -11,6 +16,17 @@ export interface BatchChangeEntry {
   path: string;
   title: string;
   changes: CommitChange[];
+}
+
+export interface GithubRepositoryBatchReference {
+  id: number;
+  fullName: string;
+}
+
+export interface GithubProjectBatchEntry {
+  kind: BatchEntryKind;
+  action: BatchEntryAction;
+  githubRepository?: GithubRepositoryBatchReference;
 }
 
 const KIND_LABELS: Record<BatchEntryKind, string> = {
@@ -123,4 +139,50 @@ export function buildBatchConfirmation(
   return `将统一提交 ${entries.length} 项内容修改${
     summary ? `（${summary}）` : ''
   }${deletionCount > 0 ? `，其中待删除 ${deletionCount} 项` : ''}。本次只生成 1 个 Git commit，并触发 1 次 GitHub Actions 部署。继续吗？`;
+}
+
+export function buildGithubProjectsHiddenUpdate(
+  existingSource: string | null | undefined,
+  entries: readonly GithubProjectBatchEntry[],
+): string | null {
+  const deletedRepositories = entries.flatMap((entry) =>
+    entry.kind === 'project' &&
+    entry.action === 'delete' &&
+    entry.githubRepository
+      ? [entry.githubRepository]
+      : [],
+  );
+
+  if (deletedRepositories.length === 0) {
+    return null;
+  }
+
+  const hidden = parseGithubProjectsHiddenState(existingSource);
+  const byId = new Map(
+    hidden.repositories.map((repository) => [repository.id, repository]),
+  );
+  let changed = false;
+
+  for (const repository of deletedRepositories) {
+    const existing = byId.get(repository.id);
+
+    if (!existing || existing.fullName !== repository.fullName) {
+      byId.set(repository.id, {
+        id: repository.id,
+        fullName: repository.fullName,
+      });
+      changed = true;
+    }
+  }
+
+  if (!changed) {
+    return null;
+  }
+
+  const next: GithubProjectHiddenState = {
+    version: 1,
+    repositories: [...byId.values()].sort((left, right) => left.id - right.id),
+  };
+
+  return serializeGithubProjectsHiddenState(next);
 }

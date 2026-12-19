@@ -104,6 +104,20 @@
 
 新建项目时可以粘贴公开 GitHub 仓库的 HTTPS / SSH 链接并点击“读取 GitHub 详情”。后台只解析 `github.com/owner/repo`，然后从不携带管理员令牌的 GitHub 公共 API 读取名称、简介、主语言、Topics、Stars、Forks、协议、仓库地址和主页，自动生成草稿正文。私有仓库与其他托管平台不会自动读取，需要手动填写。
 
+### GitHub 公开仓库每日同步
+
+`Sync GitHub Projects` 工作流每天北京时间 03:17 自动运行，也可以在 GitHub Actions 页面手动触发。它读取当前仓库所有者账号下的全部公开仓库，按稳定仓库 ID 写入或更新 `src/content/projects/` 中的 MDX：
+
+- 新仓库会自动生成已发布项目，并写入 `githubRepoId`、`githubFullName`、`githubAutoSync`
+- 同步快照保存在 `src/data/github-projects.json`，没有变化时不会创建 commit
+- 仓库改名或主页变化后，源码地址、演示地址及未手改的简介、Stars/Forks、协议、状态和更新时间会自动更新
+- 在后台手动修改过的字段、正文和封面不会被覆盖；仓库 URL 始终跟随 GitHub 最新地址
+- 与手动项目 slug 冲突时会自动追加仓库 ID，不覆盖手动维护的项目
+- 仓库转为私有或在 GitHub 删除时，对应的自动同步 MDX 会从博客移除，但不会删除手动创建的项目文件
+- 无变化不产生部署；有变化时同步工作流只提交 `src/content/projects/` 与 `src/data/github-projects.json`，再触发 Pages 部署
+
+后台项目列表会给自动同步项目显示“GitHub 同步”标记，并在页面顶部显示上次更新时间和仓库数量。删除这类项目时，删除 MDX 与写入 `src/data/github-projects-hidden.json` 会放在同一个原子提交中；每日同步会跳过隐藏名单中的仓库，因此不会在第二天复活。隐藏名单只记录公开仓库 ID 与完整名称，后台只能写这个文件，不能写同步快照文件。
+
 ### 书籍与 PDF
 
 “书籍”页管理 `src/content/books/` 下的 `.md` / `.mdx` 文件与 `public/files/books/` 下的 PDF：
@@ -153,6 +167,7 @@
 允许写入的路径只有：
 
 - `src/data/profile.json`
+- `src/data/github-projects-hidden.json`
 - `src/content/about/about.mdx`
 - `src/content/posts/<slug>.md` / `.mdx`
 - `src/content/projects/<slug>.md` / `.mdx`

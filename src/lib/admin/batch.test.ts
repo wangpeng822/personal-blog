@@ -3,6 +3,7 @@ import {
   batchEntryKey,
   buildBatchConfirmation,
   buildBatchCommitMessage,
+  buildGithubProjectsHiddenUpdate,
   collectBatchChanges,
   findBatchPut,
   removeBatchEntry,
@@ -154,5 +155,73 @@ describe('batch queue helpers', () => {
     expect(confirmation).toContain('待删除 1 项');
     expect(confirmation).toContain('只生成 1 个 Git commit');
     expect(confirmation).toContain('1 次 GitHub Actions 部署');
+  });
+
+  it('merges queued automatic-project deletions into one deterministic hidden list', () => {
+    const source = `${JSON.stringify(
+      {
+        version: 1,
+        repositories: [{ id: 99, fullName: 'owner/existing' }],
+      },
+      null,
+      2,
+    )}\n`;
+    const update = buildGithubProjectsHiddenUpdate(source, [
+      {
+        kind: 'project',
+        action: 'delete',
+        githubRepository: { id: 20, fullName: 'owner/twenty' },
+      },
+      {
+        kind: 'project',
+        action: 'delete',
+        githubRepository: { id: 10, fullName: 'owner/ten' },
+      },
+      {
+        kind: 'project',
+        action: 'put',
+        githubRepository: { id: 30, fullName: 'owner/thirty' },
+      },
+      {
+        kind: 'post',
+        action: 'delete',
+        githubRepository: { id: 40, fullName: 'owner/forty' },
+      },
+    ]);
+    const hidden = JSON.parse(update ?? '{}');
+
+    expect(hidden.version).toBe(1);
+    expect(hidden.repositories).toEqual([
+      { id: 10, fullName: 'owner/ten' },
+      { id: 20, fullName: 'owner/twenty' },
+      { id: 99, fullName: 'owner/existing' },
+    ]);
+    expect(update?.endsWith('\n')).toBe(true);
+  });
+
+  it('skips hidden-list updates when no automatic project is deleted or already hidden', () => {
+    const deletion = [
+      {
+        kind: 'project' as const,
+        action: 'delete' as const,
+        githubRepository: { id: 7, fullName: 'owner/seven' },
+      },
+    ];
+    const first = buildGithubProjectsHiddenUpdate(null, deletion);
+
+    expect(first).not.toBeNull();
+    expect(buildGithubProjectsHiddenUpdate(first, deletion)).toBeNull();
+    expect(
+      buildGithubProjectsHiddenUpdate(null, [
+        {
+          kind: 'project',
+          action: 'put',
+          githubRepository: { id: 7, fullName: 'owner/seven' },
+        },
+      ]),
+    ).toBeNull();
+    expect(() =>
+      buildGithubProjectsHiddenUpdate('{"version":1,"repositories":[{}]}', deletion),
+    ).toThrow(/无效/);
   });
 });

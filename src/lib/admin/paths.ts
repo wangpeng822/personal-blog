@@ -1,5 +1,8 @@
 export const PROFILE_PATH = 'src/data/profile.json';
 export const ABOUT_PATH = 'src/content/about/about.mdx';
+export const GITHUB_PROJECTS_STATE_PATH = 'src/data/github-projects.json';
+export const GITHUB_PROJECTS_HIDDEN_PATH =
+  'src/data/github-projects-hidden.json';
 
 export const POSTS_DIRECTORY = 'src/content/posts';
 export const PROJECTS_DIRECTORY = 'src/content/projects';
@@ -30,6 +33,8 @@ export function isManagedTextPath(path: string): boolean {
   return (
     path === PROFILE_PATH ||
     path === ABOUT_PATH ||
+    path === GITHUB_PROJECTS_STATE_PATH ||
+    path === GITHUB_PROJECTS_HIDDEN_PATH ||
     CONTENT_PATH_PATTERN.test(path)
   );
 }
@@ -66,7 +71,11 @@ export function isAllowedBookPdfWritePath(path: string): boolean {
 }
 
 export function isAllowedWritePath(path: string): boolean {
-  if (path === PROFILE_PATH || path === ABOUT_PATH) {
+  if (
+    path === PROFILE_PATH ||
+    path === ABOUT_PATH ||
+    path === GITHUB_PROJECTS_HIDDEN_PATH
+  ) {
     return true;
   }
 

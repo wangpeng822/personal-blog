@@ -14,6 +14,7 @@
     "test": "vitest run",
     "verify": "node scripts/verify-dist.mjs",
     "validate": "npm run check && npm test && npm run build && npm run verify",
+    "sync:projects": "node --experimental-strip-types scripts/sync-github-projects.mjs",
     "new": "node scripts/new-post.mjs",
     "new:project": "node scripts/new-project.mjs",
     "og": "node scripts/generate-og.mjs"

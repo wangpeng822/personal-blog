@@ -72,6 +72,34 @@ describe('GitHub repository import mapping', () => {
     expect(imported.sourceUrl).toBe('https://github.com/wangpeng822/netty-lab');
   });
 
+  it('publishes automatically synced repositories without changing manual imports', () => {
+    const repository = {
+      name: 'public-demo',
+      full_name: 'wangpeng822/public-demo',
+      description: 'A public repository synchronized into the project list.',
+      language: 'Python',
+      topics: ['agent'],
+      html_url: 'https://github.com/wangpeng822/public-demo',
+      homepage: '',
+      created_at: '2025-01-01T00:00:00Z',
+      pushed_at: '2026-01-01T00:00:00Z',
+      archived: false,
+      stargazers_count: 1,
+      forks_count: 0,
+      license: null,
+    };
+    const manual = mapGitHubRepositoryToProject(repository);
+    const automatic = mapGitHubRepositoryToProject(repository, {
+      autoSync: true,
+    });
+
+    expect(manual.data.draft).toBe(true);
+    expect(manual.body).toContain('请补充项目背景');
+    expect(automatic.data.draft).toBe(false);
+    expect(automatic.body).toContain('每日更新');
+    expect(automatic.body).not.toContain('取消草稿发布');
+  });
+
   it('creates a useful fallback when description is empty and marks archived', () => {
     const imported = mapGitHubRepositoryToProject({
       name: 'python-agent-kit',

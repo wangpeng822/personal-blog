@@ -38,6 +38,10 @@ export interface ImportedProject {
   sourceUrl: string;
 }
 
+export interface GitHubProjectImportOptions {
+  autoSync?: boolean;
+}
+
 export class GitImportError extends Error {
   constructor(message: string) {
     super(message);
@@ -214,6 +218,7 @@ function integerValue(value: unknown): number {
 
 export function mapGitHubRepositoryToProject(
   input: GitHubRepositoryResponse,
+  options: GitHubProjectImportOptions = {},
 ): ImportedProject {
   const fullName = textValue(input.full_name, 120);
   const name = textValue(input.name, 60) || fullName.split('/').pop() || '未命名项目';
@@ -281,7 +286,11 @@ export function mapGitHubRepositoryToProject(
   }
 
   if (highlights.length === 0) {
-    highlights.push('✨ 从 GitHub 导入，可继续补充项目亮点。');
+    highlights.push(
+      options.autoSync
+        ? '✨ 数据来自 GitHub 公共仓库，每日自动同步。'
+        : '✨ 从 GitHub 导入，可继续补充项目亮点。',
+    );
   }
 
   const links: ProjectLinks = {};
@@ -308,7 +317,7 @@ export function mapGitHubRepositoryToProject(
     linkMode: 'internal',
     highlights: highlights.slice(0, 4),
     ...(pushed ? { updatedDate: pushed.date } : {}),
-    draft: true,
+    draft: options.autoSync ? false : true,
   };
 
   const body = [
@@ -316,7 +325,9 @@ export function mapGitHubRepositoryToProject(
     '',
     description || summary,
     '',
-    `> 此条目由 GitHub 仓库${fullName ? ` \`${fullName}\`` : ''}自动导入。请补充项目背景、你的职责、核心设计与成果，再取消草稿发布。`,
+    options.autoSync
+      ? `> 此条目由 GitHub 仓库${fullName ? ` \`${fullName}\`` : ''}自动同步。仓库信息每日更新，在后台手动修改的字段会被保留。`
+      : `> 此条目由 GitHub 仓库${fullName ? ` \`${fullName}\`` : ''}自动导入。请补充项目背景、你的职责、核心设计与成果，再取消草稿发布。`,
     '',
     '## 技术栈',
     '',

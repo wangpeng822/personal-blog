@@ -432,6 +432,8 @@ describe('write path whitelist', () => {
   it('allows only managed content and known image directories', () => {
     expect(isAllowedWritePath('src/data/profile.json')).toBe(true);
     expect(isAllowedWritePath('src/content/about/about.mdx')).toBe(true);
+    expect(isAllowedWritePath('src/data/github-projects-hidden.json')).toBe(true);
+    expect(isAllowedWritePath('src/data/github-projects.json')).toBe(false);
     expect(isAllowedWritePath('src/content/posts/new-post.mdx')).toBe(true);
     expect(isAllowedWritePath('src/content/projects/atlas-notes.md')).toBe(true);
     expect(isAllowedWritePath('src/content/books/backend-notes.mdx')).toBe(true);
@@ -454,6 +456,8 @@ describe('write path whitelist', () => {
   it('distinguishes managed text paths from image upload paths', () => {
     expect(isManagedTextPath('src/content/posts/hello.mdx')).toBe(true);
     expect(isManagedTextPath('src/content/books/hello.mdx')).toBe(true);
+    expect(isManagedTextPath('src/data/github-projects.json')).toBe(true);
+    expect(isManagedTextPath('src/data/github-projects-hidden.json')).toBe(true);
     expect(isManagedTextPath('src/content/posts/hello.txt')).toBe(false);
     expect(isAllowedImageWritePath('src/assets/posts/new.webp')).toBe(true);
     expect(isAllowedImageWritePath('public/images/profile/new.gif')).toBe(true);
