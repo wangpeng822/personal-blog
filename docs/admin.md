@@ -118,6 +118,8 @@
 
 后台项目列表会给自动同步项目显示“GitHub 同步”标记，并在页面顶部显示上次更新时间和仓库数量。删除这类项目时，删除 MDX 与写入 `src/data/github-projects-hidden.json` 会放在同一个原子提交中；每日同步会跳过隐藏名单中的仓库，因此不会在第二天复活。隐藏名单只记录公开仓库 ID 与完整名称，后台只能写这个文件，不能写同步快照文件。
 
+后台“开源与项目”页提供“立即同步”按钮。点击并确认后，后台只会写入 `src/data/github-projects-sync-request.json` 这个同步请求文件并创建 1 个 commit，`Sync GitHub Projects` 工作流会由该文件的 push 事件启动；不需要给后台 Fine-grained token 增加 Actions 写权限。仅包含请求文件的提交不会触发 Pages 部署；同步发现内容变化时才会写入项目/快照并触发部署。同步通常需要 1–2 分钟，完成后点击后台右上角“刷新仓库”查看结果。待提交队列非空时后台会先要求统一提交或移出队列，避免同步更新与待提交修改冲突。
+
 ### 书籍与 PDF
 
 “书籍”页管理 `src/content/books/` 下的 `.md` / `.mdx` 文件与 `public/files/books/` 下的 PDF：
@@ -168,6 +170,7 @@
 
 - `src/data/profile.json`
 - `src/data/github-projects-hidden.json`
+- `src/data/github-projects-sync-request.json`
 - `src/content/about/about.mdx`
 - `src/content/posts/<slug>.md` / `.mdx`
 - `src/content/projects/<slug>.md` / `.mdx`

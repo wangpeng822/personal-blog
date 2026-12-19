@@ -42,6 +42,11 @@ export interface GithubProjectSyncSummary {
   repositoryCount: number;
 }
 
+export interface GithubProjectSyncRequest {
+  version: 1;
+  requestedAt: string;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -208,4 +213,15 @@ export function summarizeGithubProjectSync(
   } catch {
     return null;
   }
+}
+
+export function createGithubProjectSyncRequest(
+  requestedAt = new Date().toISOString(),
+): string {
+  const request: GithubProjectSyncRequest = {
+    version: GITHUB_PROJECTS_DATA_VERSION,
+    requestedAt,
+  };
+
+  return `${JSON.stringify(request, null, 2)}\n`;
 }

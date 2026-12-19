@@ -3,6 +3,8 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - src/data/github-projects-sync-request.json
   pull_request:
   workflow_dispatch:
 

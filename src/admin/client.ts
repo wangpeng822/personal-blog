@@ -30,6 +30,7 @@ import {
   type GithubRepositoryBatchReference,
 } from '../lib/admin/batch';
 import {
+  createGithubProjectSyncRequest,
   GITHUB_FULL_NAME_PATTERN,
   parseGithubProjectsHiddenState,
   summarizeGithubProjectSync,
@@ -51,6 +52,7 @@ import {
   BOOKS_DIRECTORY,
   CONTENT_PATH_PATTERN,
   GITHUB_PROJECTS_HIDDEN_PATH,
+  GITHUB_PROJECTS_SYNC_REQUEST_PATH,
   GITHUB_PROJECTS_STATE_PATH,
   POSTS_DIRECTORY,
   PROFILE_PATH,
@@ -3527,9 +3529,57 @@ function describeGithubProjectSync(): string {
   }）。后台删除会写入隐藏名单，后续同步不会重新导入。`;
 }
 
+function requestGithubProjectSync(): void {
+  if (state.busy) {
+    return;
+  }
+
+  if (state.pendingEntries.length > 0) {
+    showNotice(
+      '待提交队列中还有内容修改。请先统一提交或移出队列，再手工同步，避免同步结果与待提交修改发生冲突。',
+      'error',
+    );
+    return;
+  }
+
+  if (
+    !window.confirm(
+      '立即同步公开 GitHub 仓库吗？\n\n后台会创建一个只包含同步请求的 commit，并启动 Sync GitHub Projects。同步通常需要 1–2 分钟，完成后点击“刷新仓库”查看最新项目。',
+    )
+  ) {
+    return;
+  }
+
+  void perform('正在提交手工同步请求…', async () => {
+    const app = requireAppState();
+    const path = GITHUB_PROJECTS_SYNC_REQUEST_PATH;
+    const result = await app.client.commit(
+      [
+        {
+          action: 'put',
+          path,
+          content: createGithubProjectSyncRequest(),
+          expectedSha: app.client.getBlobSha(path),
+        },
+      ],
+      'chore(projects): request GitHub sync',
+    );
+    handleCommitSuccess(
+      result,
+      '手工同步请求已提交，GitHub Actions 将重新读取公开仓库。完成后点击“刷新仓库”查看最新项目。',
+      'content',
+    );
+  });
+}
+
 function renderProjectsView(container: HTMLElement): void {
   const newButton = actionButton('新建项目', 'primary', { icon: '+' });
   newButton.addEventListener('click', openNewProjectEditor);
+  const syncButton = actionButton('立即同步', 'secondary', {
+    icon: '↻',
+    title: '立即触发公开 GitHub 仓库同步',
+  });
+  syncButton.addEventListener('click', requestGithubProjectSync);
   const listHost = el('div', { className: 'adm-entry-list' });
 
   const renderList = (): void => {
@@ -3653,7 +3703,7 @@ function renderProjectsView(container: HTMLElement): void {
         'WORKS / PROJECTS',
         '开源与项目',
         describeGithubProjectSync(),
-        [newButton],
+        [syncButton, newButton],
       ),
       renderPendingPanel('project'),
       el(

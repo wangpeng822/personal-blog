@@ -91,13 +91,13 @@ npm run dev
 4. 个人资料页点击保存后立即提交；文章、项目与书籍在编辑器中点击“加入待提交”，可多次修改并覆盖同一项，完成后点击顶部“统一提交 N 项”，一次生成一个 commit。
 5. 等待 GitHub Actions 完成，通常 1–3 分钟自动上线。
 
-仓库已包含 `Sync GitHub Projects` 工作流：每天北京时间 03:17 读取仓库所有者的公开 GitHub 仓库，生成或更新 `src/content/projects/` 下的 MDX，并把同步快照写入 `src/data/github-projects.json`。仓库地址与未手改的元数据会自动更新，后台手改过的字段、正文和封面会保留。后台删除带“GitHub 同步”标记的项目时，会把仓库写入 `src/data/github-projects-hidden.json`，以后同步会跳过它。也可以在 Actions 页面手动运行该工作流。
+仓库已包含 `Sync GitHub Projects` 工作流：每天北京时间 03:17 读取仓库所有者的公开 GitHub 仓库，生成或更新 `src/content/projects/` 下的 MDX，并把同步快照写入 `src/data/github-projects.json`。仓库地址与未手改的元数据会自动更新，后台手改过的字段、正文和封面会保留。后台删除带“GitHub 同步”标记的项目时，会把仓库写入 `src/data/github-projects-hidden.json`，以后同步会跳过它。也可以点击后台“开源与项目”页的“立即同步”，或在 Actions 页面手动运行该工作流。
 
 安全要点：
 
 - 令牌只保存在页面内存，不写入 `localStorage`、`sessionStorage`、Cookie、网址或日志；刷新、关闭页面或退出即失效。
 - 不接入第三方脚本或 CDN；生产后台通过 CSP 只允许连接 `https://api.github.com`。
-- 只允许写入资料、关于页、文章、项目、书籍、图片、指定 PDF 目录与自动项目隐藏名单；不能修改同步快照、工作流或源码配置。
+- 只允许写入资料、关于页、文章、项目、书籍、图片、指定 PDF 目录、自动项目隐藏名单与同步请求文件；不能修改同步快照、工作流或源码配置。
 - 每次个人资料保存或内容统一提交都会重新读取分支并检查目标文件 SHA；外部已修改同一文件时会中止并提示刷新，不静默覆盖。
 - 内容待提交队列只存在于当前页面内存，刷新、关闭或退出会丢弃；统一提交失败时队列会保留，便于修正后重试。
 - 后台页面不进入 sitemap 和搜索引擎索引，但 `noindex` 不是访问控制；访问控制来自 GitHub 令牌。

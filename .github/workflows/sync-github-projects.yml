@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/sync-github-projects.yml
       - scripts/sync-github-projects.mjs
+      - src/data/github-projects-sync-request.json
   schedule:
     - cron: '17 19 * * *'
   workflow_dispatch:

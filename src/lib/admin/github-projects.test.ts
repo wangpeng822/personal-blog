@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createGithubProjectSyncRequest,
   parseGithubProjectSyncState,
   parseGithubProjectsHiddenState,
   serializeGithubProjectSyncState,
@@ -88,5 +89,17 @@ describe('GitHub project sync state', () => {
     });
     expect(parseGithubProjectSyncState('')).toBeNull();
     expect(summarizeGithubProjectSync('{"version":1}')).toBeNull();
+  });
+
+  it('creates a minimal manual sync request payload', () => {
+    const source = createGithubProjectSyncRequest(
+      '2026-12-19T05:30:00.000Z',
+    );
+
+    expect(JSON.parse(source)).toEqual({
+      version: 1,
+      requestedAt: '2026-12-19T05:30:00.000Z',
+    });
+    expect(source.endsWith('\n')).toBe(true);
   });
 });
