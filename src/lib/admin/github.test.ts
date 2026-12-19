@@ -31,6 +31,7 @@ interface MockCall {
   method: string;
   path: string;
   headers: Headers;
+  cache: string | undefined;
   bodyText: string;
   body: Record<string, unknown> | null;
 }
@@ -43,6 +44,8 @@ interface MockFile {
 interface MockGitHubOptions {
   files: Record<string, string | Uint8Array>;
   userStatus?: number;
+  patchConflicts?: number;
+  patchConflictChangesFile?: boolean;
 }
 
 function toBytes(value: string | Uint8Array): Uint8Array {
@@ -67,6 +70,7 @@ function createMockGitHub(options: MockGitHubOptions) {
   let headSha = 'head-1';
   let treeSha = 'tree-1';
   let counter = 0;
+  let patchConflicts = options.patchConflicts ?? 0;
   const calls: MockCall[] = [];
   const files = new Map<string, MockFile>();
   const blobContents = new Map<string, Uint8Array>();
@@ -128,6 +132,7 @@ function createMockGitHub(options: MockGitHubOptions) {
       method,
       path: url.pathname,
       headers,
+      cache: init.cache,
       bodyText,
       body,
     });
@@ -223,6 +228,22 @@ function createMockGitHub(options: MockGitHubOptions) {
       method === 'PATCH' &&
       url.pathname === `${REPO_PATH}/git/refs/heads/main`
     ) {
+      if (patchConflicts > 0) {
+        patchConflicts -= 1;
+
+        if (options.patchConflictChangesFile) {
+          setFile(PROFILE_PATH, '{"name":"外部同时修改"}\n');
+        } else {
+          counter += 1;
+          headSha = `external-head-${counter}`;
+          treeSha = `external-tree-${counter}`;
+        }
+
+        pendingTree = [];
+        pendingCommit = null;
+        return jsonResponse({ message: 'Update is not a fast forward' }, 422);
+      }
+
       if (!pendingCommit) {
         return jsonResponse({ message: 'missing commit' }, 422);
       }
@@ -463,6 +484,131 @@ describe('GitHubClient atomic commits', () => {
     const newCalls = mock.calls.slice(callsBeforeCommit);
     expect(newCalls.some((call) => call.method === 'POST')).toBe(false);
     expect(newCalls.some((call) => call.method === 'PATCH')).toBe(false);
+  });
+
+  it('bypasses browser caching for every GitHub API request', async () => {
+    const mock = createMockGitHub({ files: baseFiles() });
+    const client = makeClient(mock);
+    const repo = await client.connect();
+    await client.commit(
+      [
+        {
+          action: 'put',
+          path: PROFILE_PATH,
+          content: '{"name":"禁用缓存"}\n',
+          expectedSha: repo.files.get(PROFILE_PATH)?.sha ?? null,
+        },
+      ],
+      'content(admin): 更新个人资料',
+    );
+
+    expect(mock.calls.length).toBeGreaterThan(5);
+    expect(mock.calls.filter((call) => call.cache !== 'no-store')).toEqual([]);
+  });
+
+  it('re-reads the head and retries once when the ref moves during a commit', async () => {
+    const mock = createMockGitHub({ files: baseFiles(), patchConflicts: 1 });
+    const client = makeClient(mock);
+    const repo = await client.connect();
+    const connectCallCount = mock.calls.length;
+    const profileChange = '{"name":"重试成功"}\n';
+
+    const result = await client.commit(
+      [
+        {
+          action: 'put',
+          path: PROFILE_PATH,
+          content: profileChange,
+          expectedSha: repo.files.get(PROFILE_PATH)?.sha ?? null,
+        },
+      ],
+      'content(admin): 更新个人资料',
+    );
+
+    const mutations = mock.calls.slice(connectCallCount);
+    const refReads = mutations.filter(
+      (call) =>
+        call.method === 'GET' && call.path.endsWith('/git/ref/heads/main'),
+    );
+    const blobPosts = mutations.filter(
+      (call) => call.method === 'POST' && call.path.endsWith('/git/blobs'),
+    );
+    const treePosts = mutations.filter(
+      (call) => call.method === 'POST' && call.path.endsWith('/git/trees'),
+    );
+    const commitPosts = mutations.filter(
+      (call) => call.method === 'POST' && call.path.endsWith('/git/commits'),
+    );
+    const patches = mutations.filter((call) => call.method === 'PATCH');
+
+    expect(refReads).toHaveLength(2);
+    expect(blobPosts).toHaveLength(1);
+    expect(treePosts).toHaveLength(2);
+    expect(commitPosts).toHaveLength(2);
+    expect(patches).toHaveLength(2);
+    expect(commitPosts[0]?.body?.parents).toEqual(['head-1']);
+    const retryParents = commitPosts[1]?.body?.parents;
+    expect(Array.isArray(retryParents) ? retryParents[0] : undefined).toMatch(
+      /^external-head-/,
+    );
+    expect(treePosts[1]?.body?.base_tree).toMatch(/^external-tree-/);
+    expect(patches[1]?.body?.sha).toBe(result.commitSha);
+    expect(result.files.get(PROFILE_PATH)?.content).toBe(profileChange);
+  });
+
+  it('aborts the retry when a touched file changed during the conflicting update', async () => {
+    const mock = createMockGitHub({
+      files: baseFiles(),
+      patchConflicts: 1,
+      patchConflictChangesFile: true,
+    });
+    const client = makeClient(mock);
+    const repo = await client.connect();
+
+    await expect(
+      client.commit(
+        [
+          {
+            action: 'put',
+            path: PROFILE_PATH,
+            content: '{"name":"覆盖冲突"}\n',
+            expectedSha: repo.files.get(PROFILE_PATH)?.sha ?? null,
+          },
+        ],
+        'content(admin): 更新个人资料',
+      ),
+    ).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringContaining('文件已在其他位置更新'),
+    });
+
+    expect(mock.calls.filter((call) => call.method === 'PATCH')).toHaveLength(1);
+  });
+
+  it('reports a conflict when the ref still moves on the final retry', async () => {
+    const mock = createMockGitHub({ files: baseFiles(), patchConflicts: 2 });
+    const client = makeClient(mock);
+    const repo = await client.connect();
+
+    await expect(
+      client.commit(
+        [
+          {
+            action: 'put',
+            path: PROFILE_PATH,
+            content: '{"name":"持续冲突"}\n',
+            expectedSha: repo.files.get(PROFILE_PATH)?.sha ?? null,
+          },
+        ],
+        'content(admin): 更新个人资料',
+      ),
+    ).rejects.toMatchObject({
+      code: 'CONFLICT',
+      status: 422,
+      message: expect.stringContaining('422'),
+    });
+
+    expect(mock.calls.filter((call) => call.method === 'PATCH')).toHaveLength(2);
   });
 
   it('aborts when creating a path that already exists', async () => {

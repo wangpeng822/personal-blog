@@ -360,6 +360,7 @@ export async function fetchGitHubProjectDetails(
   try {
     response = await fetchImpl(`https://api.github.com${parsed.apiPath}`, {
       method: 'GET',
+      cache: 'no-store',
       headers: {
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',

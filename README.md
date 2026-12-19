@@ -324,7 +324,7 @@ npm run validate
 - 作品排序、精选/权重排序、草稿过滤
 - 后台 frontmatter 解析/序列化 round-trip（中文、数组、日期、正文）
 - 资料/文章/项目字段校验、图片魔数识别、slug 与白名单路径校验
-- GitHub 原子提交 payload、删除 `sha: null`、并发 SHA 冲突、跨文件刷新、API 错误映射与令牌隔离
+- GitHub 原子提交 payload、删除 `sha: null`、并发 SHA 冲突、禁用读取缓存与 422 分支竞争自动重试、跨文件刷新、API 错误映射与令牌隔离
 - 生产产物校验：页面与内部链接、子路径资源、canonical/OG/JSON-LD、RSS、sitemap、robots、草稿隔离与 Pagefind 索引数量
 - 后台产物校验：页面存在、`noindex`、CSP、无内联脚本、robots 禁止抓取且未进入 sitemap
 

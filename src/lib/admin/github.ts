@@ -15,6 +15,7 @@ import type {
 
 const DEFAULT_API_BASE = 'https://api.github.com';
 const API_VERSION = '2022-11-28';
+const MAX_REF_UPDATE_ATTEMPTS = 2;
 const BASE64_ALPHABET =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
@@ -417,58 +418,8 @@ export class GitHubClient {
       }
     }
 
-    const latest = await this.#readHead(snapshot.branch);
-
-    for (const change of changes) {
-      const current = latest.blobs.get(change.path);
-
-      if (change.action === 'delete') {
-        if (!current || current.sha !== change.expectedSha) {
-          throw conflictError(change.path);
-        }
-
-        continue;
-      }
-
-      if (change.expectedSha === null) {
-        if (current) {
-          throw conflictError(change.path);
-        }
-      } else if (!current || current.sha !== change.expectedSha) {
-        throw conflictError(change.path);
-      }
-    }
-
-    const refreshedUnrelated = new Map<string, LoadedTextFile>();
-    const latestManagedPaths = new Set<string>();
-
-    for (const [path, entry] of latest.blobs) {
-      if (!isManagedTextPath(path)) {
-        continue;
-      }
-
-      latestManagedPaths.add(path);
-
-      if (changePaths.has(path)) {
-        continue;
-      }
-
-      const previousEntry = snapshot.blobs.get(path);
-
-      if (
-        previousEntry?.sha === entry.sha &&
-        this.#textFiles.has(path)
-      ) {
-        continue;
-      }
-
-      const content = await this.#readTextBlob(entry.sha);
-      refreshedUnrelated.set(path, {
-        path,
-        sha: entry.sha,
-        content,
-      });
-    }
+    let latest = await this.#readHead(snapshot.branch);
+    assertChangesMatchHead(latest.blobs, changes);
 
     const treeEntries: Array<{
       path: string;
@@ -514,49 +465,122 @@ export class GitHubClient {
       });
     }
 
-    const tree = await this.#requestJson<GitTreeResponse>(
-      `${this.#repoPath()}/git/trees`,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          base_tree: latest.treeSha,
-          tree: treeEntries,
-        }),
-      },
-      'write',
-    );
+    let published: { commit: GitCommitResponse; tree: GitTreeResponse } | null =
+      null;
 
-    const commit = await this.#requestJson<GitCommitResponse>(
-      `${this.#repoPath()}/git/commits`,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          message: normalizedMessage,
-          tree: tree.sha,
-          parents: [latest.headSha],
-        }),
-      },
-      'write',
-    );
+    for (let attempt = 1; attempt <= MAX_REF_UPDATE_ATTEMPTS; attempt += 1) {
+      if (attempt > 1) {
+        latest = await this.#readHead(snapshot.branch);
+        assertChangesMatchHead(latest.blobs, changes);
+      }
 
-    if (!commit.sha) {
+      const tree = await this.#requestJson<GitTreeResponse>(
+        `${this.#repoPath()}/git/trees`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            base_tree: latest.treeSha,
+            tree: treeEntries,
+          }),
+        },
+        'write',
+      );
+
+      const commit = await this.#requestJson<GitCommitResponse>(
+        `${this.#repoPath()}/git/commits`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            message: normalizedMessage,
+            tree: tree.sha,
+            parents: [latest.headSha],
+          }),
+        },
+        'write',
+      );
+
+      if (!commit.sha) {
+        throw new GitHubError(
+          'UNKNOWN',
+          'GitHub 没有返回新的提交 SHA，无法确认提交结果。',
+        );
+      }
+
+      try {
+        await this.#requestJson<GitRefResponse>(
+          `${this.#repoPath()}/git/refs/heads/${this.#encodeBranch(snapshot.branch)}`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({
+              sha: commit.sha,
+              force: false,
+            }),
+          },
+          'update-ref',
+        );
+        published = { commit, tree };
+        break;
+      } catch (error) {
+        const retryable =
+          error instanceof GitHubError &&
+          error.code === 'CONFLICT' &&
+          error.status === 422 &&
+          attempt < MAX_REF_UPDATE_ATTEMPTS;
+
+        if (!retryable) {
+          throw error;
+        }
+      }
+    }
+
+    if (!published) {
+      throw new GitHubError(
+        'CONFLICT',
+        'GitHub 拒绝了此次写入（422）。分支可能刚被其他更新占用，请刷新最新内容后重试。',
+        422,
+      );
+    }
+
+    const { commit, tree } = published;
+    const commitSha = commit.sha;
+
+    if (!commitSha) {
       throw new GitHubError(
         'UNKNOWN',
         'GitHub 没有返回新的提交 SHA，无法确认提交结果。',
       );
     }
 
-    await this.#requestJson<GitRefResponse>(
-      `${this.#repoPath()}/git/refs/heads/${this.#encodeBranch(snapshot.branch)}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify({
-          sha: commit.sha,
-          force: false,
-        }),
-      },
-      'update-ref',
-    );
+    const refreshedUnrelated = new Map<string, LoadedTextFile>();
+    const latestManagedPaths = new Set<string>();
+
+    for (const [path, entry] of latest.blobs) {
+      if (!isManagedTextPath(path)) {
+        continue;
+      }
+
+      latestManagedPaths.add(path);
+
+      if (changePaths.has(path)) {
+        continue;
+      }
+
+      const previousEntry = snapshot.blobs.get(path);
+
+      if (
+        previousEntry?.sha === entry.sha &&
+        this.#textFiles.has(path)
+      ) {
+        continue;
+      }
+
+      const content = await this.#readTextBlob(entry.sha);
+      refreshedUnrelated.set(path, {
+        path,
+        sha: entry.sha,
+        content,
+      });
+    }
 
     const nextBlobs = new Map(latest.blobs);
     const nextTextFiles = new Map(this.#textFiles);
@@ -605,15 +629,15 @@ export class GitHubClient {
 
     this.#snapshot = {
       ...snapshot,
-      headSha: commit.sha,
+      headSha: commitSha,
       treeSha: tree.sha,
       blobs: nextBlobs,
     };
     this.#textFiles = nextTextFiles;
 
     return {
-      commitSha: commit.sha,
-      commitUrl: `https://github.com/${snapshot.owner}/${snapshot.repo}/commit/${commit.sha}`,
+      commitSha,
+      commitUrl: `https://github.com/${snapshot.owner}/${snapshot.repo}/commit/${commitSha}`,
       actionsUrl: `https://github.com/${snapshot.owner}/${snapshot.repo}/actions`,
       files: new Map(this.#textFiles),
     };
@@ -690,6 +714,7 @@ export class GitHubClient {
     try {
       response = await this.#fetch(url, {
         method: 'GET',
+        cache: 'no-store',
         headers: this.#headers('application/vnd.github.raw+json'),
       });
     } catch {
@@ -727,6 +752,7 @@ export class GitHubClient {
     try {
       response = await this.#fetch(`${this.#apiBase}${path}`, {
         ...init,
+        cache: 'no-store',
         headers,
       });
     } catch {
@@ -786,6 +812,31 @@ function conflictError(path: string): GitHubError {
     'CONFLICT',
     `文件已在其他位置更新：${path}。请刷新最新内容后重试。`,
   );
+}
+
+function assertChangesMatchHead(
+  blobs: Map<string, GitTreeEntryResponse>,
+  changes: readonly CommitChange[],
+): void {
+  for (const change of changes) {
+    const current = blobs.get(change.path);
+
+    if (change.action === 'delete') {
+      if (!current || current.sha !== change.expectedSha) {
+        throw conflictError(change.path);
+      }
+
+      continue;
+    }
+
+    if (change.expectedSha === null) {
+      if (current) {
+        throw conflictError(change.path);
+      }
+    } else if (!current || current.sha !== change.expectedSha) {
+      throw conflictError(change.path);
+    }
+  }
 }
 
 function assertBranchName(branch: string): void {
