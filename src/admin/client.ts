@@ -27,6 +27,7 @@ import {
   removeBatchEntry,
   upsertBatchEntry,
   type BatchChangeEntry,
+  type BatchVisibilityAction,
   type GithubRepositoryBatchReference,
 } from '../lib/admin/batch';
 import {
@@ -47,6 +48,7 @@ import {
   parseMarkdownDocument,
   serializeMarkdownDocument,
 } from '../lib/admin/mdx';
+import { setProjectDraftInSource } from '../lib/admin/project-visibility';
 import {
   ABOUT_PATH,
   BOOKS_DIRECTORY,
@@ -1057,16 +1059,28 @@ function renderPendingPanel(
       'div',
       { className: 'adm-batch-list' },
       ...entries.map((entry) => {
+        const visibilityLabel =
+          entry.action !== 'put'
+            ? null
+            : entry.visibilityAction === 'hide'
+              ? '隐藏'
+              : entry.visibilityAction === 'show'
+                ? '显示'
+                : null;
         const badge =
           entry.action === 'delete'
             ? '待删除'
-            : entry.mode === 'new'
-              ? '待新建'
-              : '待更新';
+            : visibilityLabel
+              ? `待${visibilityLabel}`
+              : entry.mode === 'new'
+                ? '待新建'
+                : '待更新';
         const title =
           entry.action === 'delete'
             ? `删除${noun}「${entry.title}」`
-            : entry.title;
+            : visibilityLabel
+              ? `${visibilityLabel}${noun}「${entry.title}」`
+              : entry.title;
         const actions: HTMLButtonElement[] = [];
 
         if (entry.action === 'put') {
@@ -1076,7 +1090,11 @@ function renderPendingPanel(
         }
 
         const remove = actionButton(
-          entry.action === 'delete' ? '取消删除' : '移出队列',
+          entry.action === 'delete'
+            ? '取消删除'
+            : visibilityLabel
+              ? `取消${visibilityLabel}`
+              : '移出队列',
           'ghost',
           { small: true },
         );
@@ -2749,6 +2767,167 @@ function isBookPdfReferenced(
   );
 }
 
+function applyProjectDraftToPendingEntry(
+  pending: PendingBatchEntry,
+  targetDraft: boolean,
+): PendingBatchEntry {
+  let updated = false;
+  const changes = pending.changes.map((change) => {
+    if (
+      !updated &&
+      change.action === 'put' &&
+      change.path === pending.path &&
+      typeof change.content === 'string'
+    ) {
+      updated = true;
+      return {
+        ...change,
+        content: setProjectDraftInSource(change.content, targetDraft),
+      };
+    }
+
+    return change;
+  });
+
+  if (!updated) {
+    throw new Error(
+      '待提交队列中的项目内容无法切换显示状态，请先移出队列后重试。',
+    );
+  }
+
+  return {
+    ...pending,
+    changes,
+    data: { ...clone(pending.data as ProjectData), draft: targetDraft },
+    draft: targetDraft,
+  };
+}
+
+function pendingProjectMatchesOriginal(
+  pending: PendingBatchEntry,
+  entry: ContentEntry<ProjectData>,
+): boolean {
+  return (
+    pending.action === 'put' &&
+    pending.mode === 'edit' &&
+    pending.path === entry.path &&
+    pending.changes.length === 1 &&
+    pending.changes[0]?.action === 'put' &&
+    pending.changes[0].path === entry.path &&
+    pending.body === entry.body &&
+    JSON.stringify(pending.data) === JSON.stringify(entry.data) &&
+    JSON.stringify(pending.extra) === JSON.stringify(entry.extra)
+  );
+}
+
+function toggleGithubProjectVisibility(entry: ContentEntry<ProjectData>): void {
+  if (state.busy) {
+    return;
+  }
+
+  const key = batchEntryKey('project', entry.path);
+  const pending = state.pendingEntries.find((item) => item.key === key);
+
+  if (pending?.action === 'delete') {
+    showNotice(
+      '该项目已在待删除队列中。请先取消删除，再切换隐藏或显示。',
+      'error',
+    );
+    return;
+  }
+
+  const targetDraft = !(pending ? pending.draft : entry.data.draft);
+
+  try {
+    let nextEntry: PendingBatchEntry;
+
+    if (pending) {
+      nextEntry = applyProjectDraftToPendingEntry(pending, targetDraft);
+    } else {
+      const expectedSha = currentSha(entry.path);
+
+      if (!expectedSha) {
+        throw new Error('项目文件已不存在，请刷新仓库后重试。');
+      }
+
+      nextEntry = {
+        key,
+        kind: 'project',
+        action: 'put',
+        path: entry.path,
+        title: entry.data.title,
+        changes: [
+          {
+            action: 'put',
+            path: entry.path,
+            content: setProjectDraftInSource(entry.source, targetDraft),
+            expectedSha,
+          },
+        ],
+        mode: 'edit',
+        originalPath: entry.path,
+        originalSource: entry.source,
+        slug: effectiveEntrySlug(entry),
+        slugTouched: true,
+        data: { ...clone(entry.data), draft: targetDraft },
+        body: entry.body,
+        extra: clone(entry.extra),
+        draft: targetDraft,
+        githubRepository: githubRepositoryFromExtra(entry.extra) ?? undefined,
+      };
+    }
+
+    const visibilityAction: BatchVisibilityAction | undefined =
+      nextEntry.draft === entry.data.draft
+        ? undefined
+        : nextEntry.draft
+          ? 'hide'
+          : 'show';
+
+    if (visibilityAction) {
+      nextEntry.visibilityAction = visibilityAction;
+    } else {
+      delete nextEntry.visibilityAction;
+    }
+
+    if (pendingProjectMatchesOriginal(nextEntry, entry)) {
+      state.pendingEntries = removeBatchEntry(state.pendingEntries, key);
+      renderActiveTab();
+      updateShellMeta();
+      showNotice(
+        nextEntry.draft
+          ? '已取消显示，项目恢复原状态并移出待提交队列。'
+          : '已取消隐藏，项目恢复原状态并移出待提交队列。',
+        'info',
+      );
+      return;
+    }
+
+    state.pendingEntries = upsertBatchEntry(state.pendingEntries, nextEntry);
+    renderActiveTab();
+    updateShellMeta();
+
+    if (visibilityAction === 'hide') {
+      showNotice(
+        `项目「${entry.data.title}」已加入待隐藏队列（共 ${state.pendingEntries.length} 项）。点击顶部“统一提交”后，前台将不再展示它；可随时再次点击“显示”恢复。`,
+        'info',
+      );
+    } else if (visibilityAction === 'show') {
+      showNotice(
+        `项目「${entry.data.title}」已加入待显示队列（共 ${state.pendingEntries.length} 项）。点击顶部“统一提交”后，前台会重新展示它。`,
+        'info',
+      );
+    } else {
+      showNotice(
+        `项目「${entry.data.title}」的显示状态已恢复为原状态；其他待提交修改仍保留在队列中。`,
+        'info',
+      );
+    }
+  } catch (error) {
+    showNotice(getErrorMessage(error), 'error');
+  }
+}
+
 function deleteContentEntry(
   kind: 'post' | 'project' | 'book',
   entry:
@@ -2790,7 +2969,7 @@ function deleteContentEntry(
         : ''
     }不会立即删除；点击顶部“统一提交”后才会写入 GitHub，公开页面会在 Actions 完成后移除。${
       githubRepository
-        ? '\n\n这是 GitHub 自动同步项目：统一提交后还会写入隐藏名单，后续每日同步不会重新导入。'
+        ? '\n\n这是 GitHub 自动同步项目：统一提交后还会写入隐藏名单，后续每日同步不会重新导入。如果只是想暂时不在前台展示，请取消后点击“隐藏”，可随时恢复显示并保留手动修改。'
         : ''
     }需要时可在 GitHub 提交历史中恢复。`,
   );
@@ -3138,6 +3317,7 @@ function renderProjectEditor(
 ): void {
   const form = el('form', { className: 'adm-form' });
   const data = editor.data;
+  const autoSynced = githubRepositoryFromExtra(editor.extra) !== null;
 
   let importCard: HTMLElement | null = null;
 
@@ -3361,7 +3541,13 @@ function renderProjectEditor(
           'div',
           { className: 'adm-check-row adm-field--wide' },
           checkField('设为精选', featuredInput, '精选项目会优先进入首页与作品列表。'),
-          checkField('保存为草稿', draftInput, '草稿不会进入生产页面、列表或 sitemap。'),
+          checkField(
+            '保存为草稿',
+            draftInput,
+            autoSynced
+              ? 'GitHub 同步项目勾选后相当于“隐藏”：不会进入前台列表、详情页或 sitemap；每日同步不会覆盖该设置，可在项目列表点击“显示”恢复。'
+              : '草稿不会进入生产页面、列表或 sitemap。',
+          ),
         ),
       ),
     ],
@@ -3507,7 +3693,7 @@ function describeGithubProjectSync(): string {
   }
 
   const base =
-    'GitHub 公开仓库每天自动同步；后台删除会自动写入隐藏名单，后续同步不会重新导入。';
+    'GitHub 公开仓库每天自动同步；用项目卡片上的“隐藏/显示”决定前台是否展示，隐藏后仍保留在后台并可随时恢复。删除同步项目会写入隐藏名单，后续同步不再重新导入。';
 
   if (!summary) {
     return base;
@@ -3626,12 +3812,56 @@ function renderProjectsView(container: HTMLElement): void {
       }),
       ...filtered.map((entry) => {
         const githubRepository = githubRepositoryFromExtra(entry.extra);
+        const pendingPut = findBatchPut(state.pendingEntries, 'project', entry.path);
+        const pendingDelete = state.pendingEntries.some(
+          (item) =>
+            item.kind === 'project' &&
+            item.action === 'delete' &&
+            item.path === entry.path,
+        );
+        const effectiveDraft = pendingPut ? pendingPut.draft : entry.data.draft;
+        const pendingVisibility =
+          pendingPut && pendingPut.draft !== entry.data.draft
+            ? pendingPut.draft
+              ? 'hide'
+              : 'show'
+            : null;
+        const statusLabel =
+          pendingVisibility === 'hide'
+            ? '待隐藏'
+            : pendingVisibility === 'show'
+              ? '待显示'
+              : effectiveDraft
+                ? githubRepository
+                  ? '已隐藏'
+                  : '草稿'
+                : '已发布';
         const editButton = actionButton('编辑', 'secondary', { small: true });
         editButton.addEventListener('click', () => openProjectEditor(entry));
+        const actions: HTMLButtonElement[] = [editButton];
+
+        if (githubRepository && !pendingDelete) {
+          const visibilityButton = actionButton(
+            effectiveDraft ? '显示' : '隐藏',
+            'secondary',
+            {
+              small: true,
+              title: effectiveDraft
+                ? '统一提交后在博客前台重新展示这个仓库'
+                : '统一提交后在博客前台隐藏这个仓库，可随时恢复显示',
+            },
+          );
+          visibilityButton.addEventListener('click', () => {
+            toggleGithubProjectVisibility(entry);
+          });
+          actions.push(visibilityButton);
+        }
+
         const deleteButton = actionButton('删除', 'danger', { small: true });
         deleteButton.addEventListener('click', () => {
           deleteContentEntry('project', entry);
         });
+        actions.push(deleteButton);
         return el(
           'article',
           { className: 'adm-entry-card' },
@@ -3642,8 +3872,8 @@ function renderProjectsView(container: HTMLElement): void {
               'div',
               { className: 'adm-entry-card__badges' },
               el('span', {
-                className: `adm-pill ${entry.data.draft ? 'adm-pill--draft' : 'adm-pill--live'}`,
-                text: entry.data.draft ? '草稿' : '已发布',
+                className: `adm-pill ${effectiveDraft ? 'adm-pill--draft' : 'adm-pill--live'}`,
+                text: statusLabel,
               }),
               entry.data.featured
                 ? el('span', { className: 'adm-pill adm-pill--accent', text: '精选' })
@@ -3671,7 +3901,7 @@ function renderProjectsView(container: HTMLElement): void {
               ),
             ),
           ),
-          el('div', { className: 'adm-entry-card__actions' }, editButton, deleteButton),
+          el('div', { className: 'adm-entry-card__actions' }, ...actions),
         );
       }),
     );
@@ -3688,7 +3918,7 @@ function renderProjectsView(container: HTMLElement): void {
   const statusSelect = selectInput(state.projectsStatus, [
     { value: 'all', label: '全部状态' },
     { value: 'published', label: '仅已发布' },
-    { value: 'draft', label: '仅草稿' },
+    { value: 'draft', label: '仅草稿 / 已隐藏' },
   ]);
   statusSelect.addEventListener('change', () => {
     state.projectsStatus = statusSelect.value as AppState['projectsStatus'];

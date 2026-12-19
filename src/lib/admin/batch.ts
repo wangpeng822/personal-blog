@@ -8,6 +8,7 @@ import { ValidationError } from './validation';
 
 export type BatchEntryKind = 'post' | 'project' | 'book';
 export type BatchEntryAction = 'put' | 'delete';
+export type BatchVisibilityAction = 'hide' | 'show';
 
 export interface BatchChangeEntry {
   key: string;
@@ -16,6 +17,7 @@ export interface BatchChangeEntry {
   path: string;
   title: string;
   changes: CommitChange[];
+  visibilityAction?: BatchVisibilityAction;
 }
 
 export interface GithubRepositoryBatchReference {
@@ -135,10 +137,21 @@ export function buildBatchConfirmation(
   const deletionCount = entries.filter(
     (entry) => entry.action === 'delete',
   ).length;
+  const hideCount = entries.filter(
+    (entry) => entry.action === 'put' && entry.visibilityAction === 'hide',
+  ).length;
+  const showCount = entries.filter(
+    (entry) => entry.action === 'put' && entry.visibilityAction === 'show',
+  ).length;
+  const details = [
+    hideCount > 0 ? `隐藏 ${hideCount} 项` : '',
+    showCount > 0 ? `恢复显示 ${showCount} 项` : '',
+    deletionCount > 0 ? `待删除 ${deletionCount} 项` : '',
+  ].filter(Boolean);
 
   return `将统一提交 ${entries.length} 项内容修改${
     summary ? `（${summary}）` : ''
-  }${deletionCount > 0 ? `，其中待删除 ${deletionCount} 项` : ''}。本次只生成 1 个 Git commit，并触发 1 次 GitHub Actions 部署。继续吗？`;
+  }${details.length > 0 ? `，其中${details.join('、')}` : ''}。本次只生成 1 个 Git commit，并触发 1 次 GitHub Actions 部署。继续吗？`;
 }
 
 export function buildGithubProjectsHiddenUpdate(

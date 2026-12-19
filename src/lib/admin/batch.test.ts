@@ -157,6 +157,32 @@ describe('batch queue helpers', () => {
     expect(confirmation).toContain('1 次 GitHub Actions 部署');
   });
 
+  it('counts hidden and restored GitHub projects in the batch confirmation', () => {
+    const confirmation = buildBatchConfirmation([
+      entry({
+        key: batchEntryKey('project', 'src/content/projects/hidden.mdx'),
+        kind: 'project',
+        path: 'src/content/projects/hidden.mdx',
+        visibilityAction: 'hide',
+      }),
+      entry({
+        key: batchEntryKey('project', 'src/content/projects/shown.mdx'),
+        kind: 'project',
+        path: 'src/content/projects/shown.mdx',
+        visibilityAction: 'show',
+      }),
+      entry({
+        key: batchEntryKey('post', 'src/content/posts/plain.mdx'),
+        path: 'src/content/posts/plain.mdx',
+      }),
+    ]);
+
+    expect(confirmation).toContain('3 项内容修改');
+    expect(confirmation).toContain('隐藏 1 项');
+    expect(confirmation).toContain('恢复显示 1 项');
+    expect(confirmation).not.toContain('待删除');
+  });
+
   it('merges queued automatic-project deletions into one deterministic hidden list', () => {
     const source = `${JSON.stringify(
       {
