@@ -18,6 +18,16 @@ import {
 } from '../lib/admin/files';
 import { fetchGitHubProjectDetails } from '../lib/admin/git-import';
 import {
+  batchEntryKey,
+  buildBatchConfirmation,
+  buildBatchCommitMessage,
+  collectBatchChanges,
+  findBatchPut,
+  removeBatchEntry,
+  upsertBatchEntry,
+  type BatchChangeEntry,
+} from '../lib/admin/batch';
+import {
   buildImageLocation,
   prepareRasterImage,
   type ImageUploadKind,
@@ -98,6 +108,7 @@ interface EditorBase<T> {
   body: string;
   extra: ExtraRecord;
   dirty: boolean;
+  pendingKey?: string;
 }
 
 interface PostEditor extends EditorBase<PostData> {
@@ -113,6 +124,18 @@ interface BookEditor extends EditorBase<BookData> {
 }
 
 type ContentEditor = PostEditor | ProjectEditor | BookEditor;
+
+interface PendingBatchEntry extends BatchChangeEntry {
+  mode: 'new' | 'edit';
+  originalPath: string | null;
+  originalSource: string;
+  slug: string;
+  slugTouched: boolean;
+  data: PostData | ProjectData | BookData;
+  body: string;
+  extra: ExtraRecord;
+  draft: boolean;
+}
 
 interface StagedImage {
   slot: string;
@@ -148,6 +171,7 @@ interface AppState {
   projects: Array<ContentEntry<ProjectData>>;
   books: Array<ContentEntry<BookData>>;
   editor: ContentEditor | null;
+  pendingEntries: PendingBatchEntry[];
   stagedImages: Map<string, StagedImage>;
   stagedBookPdf: StagedBookPdf | null;
   previewOverrides: Map<string, string>;
@@ -229,6 +253,7 @@ const state: AppState = {
   projects: [],
   books: [],
   editor: null,
+  pendingEntries: [],
   stagedImages: new Map(),
   stagedBookPdf: null,
   previewOverrides: new Map(),
@@ -246,6 +271,7 @@ let workspace: HTMLElement | null = null;
 let notice: HTMLElement | null = null;
 let loader: HTMLElement | null = null;
 let dirtyBadge: HTMLElement | null = null;
+let pendingButton: HTMLButtonElement | null = null;
 
 function withBase(path: string): string {
   const normalized = path.replace(/^\/+/, '');
@@ -434,15 +460,29 @@ function hasUnsavedWork(): boolean {
   return (
     state.profileDirty ||
     Boolean(state.editor?.dirty) ||
+    state.pendingEntries.length > 0 ||
     state.stagedImages.size > 0 ||
     Boolean(state.stagedBookPdf)
   );
+}
+
+function updatePendingBatchUi(): void {
+  if (!pendingButton) {
+    return;
+  }
+
+  const count = state.pendingEntries.length;
+  pendingButton.hidden = count === 0;
+  pendingButton.textContent = count > 0 ? `统一提交 ${count} 项` : '统一提交';
+  pendingButton.disabled = state.busy || count === 0;
 }
 
 function updateDirtyIndicators(): void {
   if (dirtyBadge) {
     dirtyBadge.hidden = !hasUnsavedWork();
   }
+
+  updatePendingBatchUi();
 }
 
 function markProfileDirty(): void {
@@ -807,6 +847,303 @@ function handleCommitSuccess(
   showNotice(successMessage, 'success', buildCommitNotice(result));
 }
 
+function discardPendingEntry(key: string): void {
+  state.pendingEntries = removeBatchEntry(state.pendingEntries, key);
+  renderActiveTab();
+  updateShellMeta();
+  showNotice('已从待提交队列移除该修改。', 'info');
+}
+
+function restorePendingAssets(entry: PendingBatchEntry): void {
+  discardContentStaging();
+
+  for (const change of entry.changes) {
+    if (change.action !== 'put' || typeof change.content === 'string') {
+      continue;
+    }
+
+    const bytes = change.content;
+    const filename = change.path.split('/').pop() ?? 'asset';
+
+    if (change.path.startsWith('src/assets/')) {
+      const referencePath = `../../assets/${change.path.slice('src/assets/'.length)}`;
+      const kind: ImageUploadKind =
+        entry.kind === 'book'
+          ? 'book-cover'
+          : entry.kind === 'project'
+            ? 'project-cover'
+            : 'post-cover';
+      state.stagedImages.set('content-cover', {
+        slot: 'content-cover',
+        kind,
+        repositoryPath: change.path,
+        referencePath,
+        bytes,
+        previewUrl: URL.createObjectURL(bytesToBlob(bytes)),
+        originalName: filename,
+      });
+    } else if (change.path.startsWith('public/files/books/')) {
+      state.stagedBookPdf = {
+        repositoryPath: change.path,
+        referencePath: `/${change.path.slice('public/'.length)}`,
+        bytes,
+        previewUrl: URL.createObjectURL(bytesToPdfBlob(bytes)),
+        originalName: filename,
+        size: bytes.byteLength,
+      };
+    }
+  }
+}
+
+function openPendingEntry(entry: PendingBatchEntry): void {
+  if (entry.action !== 'put') {
+    return;
+  }
+
+  if (state.editor && !confirmDiscardEditor(state.editor)) {
+    return;
+  }
+
+  restorePendingAssets(entry);
+  const base = {
+    mode: entry.mode,
+    originalPath: entry.originalPath,
+    originalSource: entry.originalSource,
+    slug: entry.slug,
+    slugTouched: entry.slugTouched,
+    body: entry.body,
+    extra: clone(entry.extra),
+    dirty: false,
+    pendingKey: entry.key,
+  };
+
+  if (entry.kind === 'post') {
+    state.editor = {
+      ...base,
+      kind: 'post',
+      data: clone(entry.data as PostData),
+    };
+    state.activeTab = 'posts';
+  } else if (entry.kind === 'project') {
+    state.editor = {
+      ...base,
+      kind: 'project',
+      data: clone(entry.data as ProjectData),
+    };
+    state.activeTab = 'projects';
+  } else {
+    state.editor = {
+      ...base,
+      kind: 'book',
+      data: clone(entry.data as BookData),
+    };
+    state.activeTab = 'books';
+  }
+
+  renderActiveTab();
+}
+
+function stageContentEditor(
+  editor: ContentEditor,
+  input: {
+    path: string;
+    changes: CommitChange[];
+    title: string;
+    draft: boolean;
+    noun: string;
+    note?: string;
+  },
+): void {
+  const entry: PendingBatchEntry = {
+    key: batchEntryKey(editor.kind, input.path),
+    kind: editor.kind,
+    action: 'put',
+    path: input.path,
+    title: input.title,
+    changes: input.changes,
+    mode: editor.mode,
+    originalPath: editor.originalPath,
+    originalSource: editor.originalSource,
+    slug: editor.slug,
+    slugTouched: editor.slugTouched,
+    data: clone(editor.data),
+    body: editor.body,
+    extra: clone(editor.extra),
+    draft: input.draft,
+  };
+
+  state.pendingEntries = upsertBatchEntry(
+    state.pendingEntries,
+    entry,
+    editor.pendingKey,
+  );
+  discardContentStaging();
+  state.editor = null;
+  renderActiveTab();
+  updateShellMeta();
+  showNotice(
+    `${input.noun}「${input.title}」已加入待提交队列（共 ${state.pendingEntries.length} 项）。继续编辑其他内容，完成后点击顶部“统一提交”。${input.note ?? ''}`,
+    'info',
+  );
+}
+
+function finishEditorWithoutChanges(editor: ContentEditor): void {
+  if (editor.pendingKey) {
+    state.pendingEntries = removeBatchEntry(
+      state.pendingEntries,
+      editor.pendingKey,
+    );
+    discardContentStaging();
+    state.editor = null;
+    renderActiveTab();
+    updateShellMeta();
+    showNotice('修改已还原，已从待提交队列移除。', 'info');
+    return;
+  }
+
+  editor.dirty = false;
+  updateDirtyIndicators();
+  showNotice('没有检测到需要提交的修改。', 'info');
+}
+
+function renderPendingPanel(
+  kind: PendingBatchEntry['kind'],
+): HTMLElement | null {
+  const entries = state.pendingEntries.filter((entry) => entry.kind === kind);
+
+  if (entries.length === 0) {
+    return null;
+  }
+
+  const noun =
+    kind === 'post' ? '文章' : kind === 'project' ? '项目' : '书籍';
+
+  return el(
+    'section',
+    {
+      className: 'adm-batch-panel',
+      attrs: { 'aria-label': `待提交${noun}` },
+    },
+    el(
+      'div',
+      { className: 'adm-batch-panel__head' },
+      el(
+        'div',
+        {},
+        el('p', { className: 'adm-kicker', text: 'PENDING / BATCH' }),
+        el('h2', { text: `待提交${noun} · ${entries.length} 项` }),
+        el('p', {
+          text: '这些修改尚未写入 GitHub。可以继续编辑其他内容，最后点击顶部“统一提交”一次完成；队列只保存在当前页面，刷新、关闭或退出会丢失。',
+        }),
+      ),
+      el('span', {
+        className: 'adm-pill adm-pill--accent',
+        text: '尚未提交',
+      }),
+    ),
+    el(
+      'div',
+      { className: 'adm-batch-list' },
+      ...entries.map((entry) => {
+        const badge =
+          entry.action === 'delete'
+            ? '待删除'
+            : entry.mode === 'new'
+              ? '待新建'
+              : '待更新';
+        const title =
+          entry.action === 'delete'
+            ? `删除${noun}「${entry.title}」`
+            : entry.title;
+        const actions: HTMLButtonElement[] = [];
+
+        if (entry.action === 'put') {
+          const edit = actionButton('继续编辑', 'secondary', { small: true });
+          edit.addEventListener('click', () => openPendingEntry(entry));
+          actions.push(edit);
+        }
+
+        const remove = actionButton(
+          entry.action === 'delete' ? '取消删除' : '移出队列',
+          'ghost',
+          { small: true },
+        );
+        remove.addEventListener('click', () => discardPendingEntry(entry.key));
+        actions.push(remove);
+
+        return el(
+          'article',
+          { className: 'adm-batch-item' },
+          el(
+            'div',
+            { className: 'adm-batch-item__main' },
+            el('span', {
+              className: `adm-pill ${
+                entry.action === 'delete'
+                  ? 'adm-pill--draft'
+                  : 'adm-pill--accent'
+              }`,
+              text: badge,
+            }),
+            el('strong', { text: title }),
+            el('code', { text: entry.path }),
+          ),
+          el('div', { className: 'adm-batch-item__actions' }, ...actions),
+        );
+      }),
+    ),
+  );
+}
+
+function commitPendingBatch(): void {
+  if (state.busy) {
+    return;
+  }
+
+  if (state.editor?.dirty) {
+    showNotice(
+      '当前编辑器还有未加入待提交队列的修改。请先点击“加入待提交”，或返回列表放弃修改。',
+      'error',
+    );
+    return;
+  }
+
+  if (
+    state.profileDirty &&
+    !window.confirm(
+      '个人资料还有未保存修改，本次统一提交不会包含个人资料。继续提交其他内容吗？',
+    )
+  ) {
+    return;
+  }
+
+  const entries = [...state.pendingEntries];
+
+  if (entries.length === 0) {
+    showNotice('待提交队列为空。', 'info');
+    return;
+  }
+
+  if (!window.confirm(buildBatchConfirmation(entries))) {
+    return;
+  }
+
+  void perform('正在统一提交待处理内容…', async () => {
+    const app = requireAppState();
+    const changes = collectBatchChanges(entries);
+    const result = await app.client.commit(
+      changes,
+      buildBatchCommitMessage(entries),
+    );
+    state.pendingEntries = [];
+    handleCommitSuccess(
+      result,
+      `已统一提交 ${entries.length} 项内容修改。GitHub Actions 完成后会自动上线。`,
+      'content',
+    );
+  });
+}
+
 function renderLogin(errorMessage = ''): void {
   if (!root) {
     return;
@@ -944,7 +1281,7 @@ function renderLogin(errorMessage = ''): void {
         el(
           'p',
           { className: 'adm-login-hero__lead' },
-          '修改个人资料、文章与开源项目，或者上传封面和头像。所有改动会作为一次 Git commit 原子提交，再由 GitHub Actions 自动部署。',
+          '个人资料、关于页和头像保存后立即提交；文章、项目与书籍的修改会先进入待提交队列，最后统一作为一次 Git commit 原子提交，再由 GitHub Actions 自动部署。',
         ),
         el(
           'ul',
@@ -952,7 +1289,7 @@ function renderLogin(errorMessage = ''): void {
           el('li', {}, el('strong', { text: '无数据库、无服务器登录' }), '静态页面直接连接 GitHub API，不增加运维成本。'),
           el('li', {}, el('strong', { text: '最小权限令牌' }), '只访问一个仓库，只授予 Contents 读写权限。'),
           el('li', {}, el('strong', { text: '令牌不落盘' }), '不写入 localStorage、sessionStorage、Cookie 或网址；刷新即退出。'),
-          el('li', {}, el('strong', { text: '提交可审计、可回滚' }), '每次保存只产生一个 commit，可在 GitHub 历史中完整撤销。'),
+          el('li', {}, el('strong', { text: '提交可审计、可回滚' }), '单次保存或统一提交只产生一个 commit，可在 GitHub 历史中完整撤销。'),
         ),
         el('div', { className: 'adm-login-links' }, tokenLink, repoLink),
       ),
@@ -992,6 +1329,7 @@ async function activateSession(
   state.repo = repo;
   state.activeTab = 'profile';
   state.editor = null;
+  state.pendingEntries = [];
   state.profileDirty = false;
   state.postsQuery = '';
   state.postsStatus = 'all';
@@ -1049,6 +1387,7 @@ function renderShell(): void {
       discardAllStagedImages();
       state.repo = freshRepo;
       state.editor = null;
+      state.pendingEntries = [];
       state.profileDirty = false;
       applyHydratedData(hydrated, false);
       state.aboutOriginal = {
@@ -1079,6 +1418,10 @@ function renderShell(): void {
     text: '有未提交修改',
   });
   dirtyBadge.hidden = !hasUnsavedWork();
+  pendingButton = actionButton('统一提交', 'primary', { icon: '↑' });
+  pendingButton.classList.add('js-admin-action', 'adm-batch-submit');
+  pendingButton.hidden = state.pendingEntries.length === 0;
+  pendingButton.addEventListener('click', commitPendingBatch);
 
   const topbar = el(
     'header',
@@ -1101,6 +1444,7 @@ function renderShell(): void {
     el(
       'div',
       { className: 'adm-topbar__actions' },
+      pendingButton,
       dirtyBadge,
       siteLink,
       refreshButton,
@@ -1193,7 +1537,9 @@ function logout(): void {
   state.projects = [];
   state.books = [];
   state.editor = null;
+  state.pendingEntries = [];
   state.busy = false;
+  pendingButton = null;
   renderLogin();
 }
 
@@ -1859,8 +2205,15 @@ function assertSlugAvailable(
   const duplicateFile =
     state.repo.files.has(`${directory}/${slug}.md`) ||
     state.repo.files.has(`${directory}/${slug}.mdx`);
+  const duplicatePending = state.pendingEntries.some(
+    (entry) =>
+      entry.kind === kind &&
+      entry.path !== excludedPath &&
+      (entry.path === `${directory}/${slug}.md` ||
+        entry.path === `${directory}/${slug}.mdx`),
+  );
 
-  if (duplicateEntry || duplicateFile) {
+  if (duplicateEntry || duplicateFile || duplicatePending) {
     throw new ValidationError([
       {
         field: 'slug',
@@ -1982,7 +2335,7 @@ function makeEditorShell(
   back.addEventListener('click', options.backToList);
   const saveTop = actionButton(options.saveLabel, 'primary', { icon: '↑' });
   saveTop.addEventListener('click', () => options.form.requestSubmit());
-  const saveBottom = actionButton('提交到 GitHub', 'primary', {
+  const saveBottom = actionButton(options.saveLabel, 'primary', {
     type: 'submit',
     icon: '↑',
   });
@@ -1995,7 +2348,7 @@ function makeEditorShell(
       'div',
       { className: 'adm-form-footer' },
       el('p', {
-        text: '保存会重新读取远端分支并检查文件 SHA；如有人同时修改了同一文件，会中止并提示刷新。',
+        text: '这里只把修改加入待提交队列，不会立即写入 GitHub；可继续编辑其他内容，最后点击顶部“统一提交”。统一提交时会重新检查文件 SHA。',
       }),
       el('div', { className: 'adm-form-footer__actions' }, saveBottom),
     ),
@@ -2043,6 +2396,13 @@ function openNewPostEditor(): void {
 }
 
 function openPostEditor(entry: ContentEntry<PostData>): void {
+  const pending = findBatchPut(state.pendingEntries, 'post', entry.path);
+
+  if (pending) {
+    openPendingEntry(pending);
+    return;
+  }
+
   if (state.editor && !confirmDiscardEditor(state.editor)) {
     return;
   }
@@ -2070,7 +2430,6 @@ async function savePostEditor(): Promise<void> {
     throw new Error('文章编辑器状态已失效。');
   }
 
-  const app = requireAppState();
   const validated = validatePostData(editor.data);
   editor.data = validated;
   let path: string;
@@ -2088,7 +2447,11 @@ async function savePostEditor(): Promise<void> {
       ]);
     }
 
-    assertSlugAvailable('post', slug);
+    const pendingPath = editor.pendingKey
+      ? state.pendingEntries.find((entry) => entry.key === editor.pendingKey)
+          ?.path ?? null
+      : null;
+    assertSlugAvailable('post', slug, pendingPath);
     editor.slug = slug;
     path = `${POSTS_DIRECTORY}/${slug}.mdx`;
   } else {
@@ -2135,27 +2498,17 @@ async function savePostEditor(): Promise<void> {
   }
 
   if (changes.length === 0) {
-    editor.dirty = false;
-    updateDirtyIndicators();
-    showNotice('没有检测到需要提交的修改。', 'info');
+    finishEditorWithoutChanges(editor);
     return;
   }
 
-  const verb =
-    editor.mode === 'new'
-      ? '新建'
-      : validated.draft
-        ? '保存草稿'
-        : '更新';
-  const result = await app.client.commit(
+  stageContentEditor(editor, {
+    path,
     changes,
-    `content(admin): ${verb}文章「${validated.title}」`,
-  );
-  handleCommitSuccess(
-    result,
-    `文章「${validated.title}」已${editor.mode === 'new' ? '创建' : '保存'}。GitHub Actions 完成后会自动上线。`,
-    'content',
-  );
+    title: validated.title,
+    draft: validated.draft,
+    noun: '文章',
+  });
 }
 
 function renderPostEditor(container: HTMLElement, editor: PostEditor): void {
@@ -2318,78 +2671,126 @@ function renderPostEditor(container: HTMLElement, editor: PostEditor): void {
     title: editor.mode === 'new' ? '新建文章' : `编辑：${data.title || '未命名文章'}`,
     description:
       editor.mode === 'new'
-        ? '新文章默认保存为草稿，可在本地确认后再发布。'
+        ? '新文章默认保存为草稿；先加入待提交队列，可继续编辑其他内容，最后统一提交。'
         : `文件：${editor.originalPath}`,
     backToList: closeEditor,
     saveAction: savePostEditor,
-    busyLabel: '正在原子提交文章…',
-    saveLabel: '保存文章',
+    busyLabel: '正在加入待提交队列…',
+    saveLabel: '加入待提交',
     form,
   });
 }
 
-async function deleteContentEntry(
+function isBookPdfReferenced(
+  pdfPath: string,
+  excludedBookPath: string,
+): boolean {
+  if (
+    state.books.some(
+      (book) =>
+        book.path !== excludedBookPath && book.data.pdf === pdfPath,
+    )
+  ) {
+    return true;
+  }
+
+  return state.pendingEntries.some(
+    (entry) =>
+      entry.kind === 'book' &&
+      entry.action === 'put' &&
+      entry.path !== excludedBookPath &&
+      (entry.data as BookData).pdf === pdfPath,
+  );
+}
+
+function deleteContentEntry(
   kind: 'post' | 'project' | 'book',
   entry:
     | ContentEntry<PostData>
     | ContentEntry<ProjectData>
     | ContentEntry<BookData>,
-): Promise<void> {
+): void {
   const noun = kind === 'post' ? '文章' : kind === 'project' ? '项目' : '书籍';
+  const pendingPut = findBatchPut(state.pendingEntries, kind, entry.path);
+
+  if (pendingPut?.mode === 'new') {
+    if (
+      !window.confirm(
+        `确定从待提交队列移除新建的${noun}「${entry.data.title}」吗？`,
+      )
+    ) {
+      return;
+    }
+
+    discardPendingEntry(pendingPut.key);
+    return;
+  }
+
   const book = kind === 'book' ? (entry as ContentEntry<BookData>) : null;
   const bookPdf = book?.data.pdf;
   const pdfShared = bookPdf
-    ? state.books.some(
-        (item) => item.path !== entry.path && item.data.pdf === bookPdf,
-      )
+    ? isBookPdfReferenced(bookPdf, entry.path)
     : false;
   const confirmed = window.confirm(
-    `确定删除${noun}「${entry.data.title}」吗？\n\n${
+    `确定将${noun}「${entry.data.title}」加入待删除队列吗？\n\n${
       bookPdf && !pdfShared
-        ? '对应的 PDF 文件也会一并从仓库删除。'
+        ? '统一提交后，对应的 PDF 文件也会一并从仓库删除。'
         : ''
-    }这会直接向 GitHub 提交一次删除，公开页面将在 Actions 完成后移除。需要时可在 GitHub 提交历史中恢复。`,
+    }不会立即删除；点击顶部“统一提交”后才会写入 GitHub，公开页面会在 Actions 完成后移除。需要时可在 GitHub 提交历史中恢复。`,
   );
 
   if (!confirmed) {
     return;
   }
 
-  void perform(`正在删除${noun}…`, async () => {
-    const app = requireAppState();
-    const sha = currentSha(entry.path);
+  const app = requireAppState();
+  const sha = currentSha(entry.path);
 
-    if (!sha) {
-      throw new Error('文件已不存在，请刷新仓库。');
+  if (!sha) {
+    showNotice('文件已不存在，请刷新仓库。', 'error');
+    return;
+  }
+
+  const changes: CommitChange[] = [
+    { action: 'delete', path: entry.path, expectedSha: sha },
+  ];
+
+  if (bookPdf && !pdfShared) {
+    const pdfRepositoryPath = `public${bookPdf}`;
+    const pdfSha = app.client.getBlobSha(pdfRepositoryPath);
+
+    if (pdfSha) {
+      changes.push({
+        action: 'delete',
+        path: pdfRepositoryPath,
+        expectedSha: pdfSha,
+      });
     }
+  }
 
-    const changes: CommitChange[] = [
-      { action: 'delete', path: entry.path, expectedSha: sha },
-    ];
-
-    if (bookPdf && !pdfShared) {
-      const pdfRepositoryPath = `public${bookPdf}`;
-      const pdfSha = app.client.getBlobSha(pdfRepositoryPath);
-
-      if (pdfSha) {
-        changes.push({
-          action: 'delete',
-          path: pdfRepositoryPath,
-          expectedSha: pdfSha,
-        });
-      }
-    }
-
-    const result = await app.client.commit(
-      changes,
-      `content(admin): 删除${noun}「${entry.data.title}」`,
-    );
-    handleCommitSuccess(
-      result,
-      `${noun}「${entry.data.title}」已删除。Actions 完成后线上页面会同步移除。`,
-      'content',
-    );
+  state.pendingEntries = upsertBatchEntry(state.pendingEntries, {
+    key: batchEntryKey(kind, entry.path),
+    kind,
+    action: 'delete',
+    path: entry.path,
+    title: entry.data.title,
+    changes,
+    mode: 'edit',
+    originalPath: entry.path,
+    originalSource: entry.source,
+    slug: effectiveEntrySlug(entry),
+    slugTouched: true,
+    data: clone(entry.data),
+    body: entry.body,
+    extra: clone(entry.extra),
+    draft: entry.data.draft,
   });
+  renderActiveTab();
+  updateShellMeta();
+  showNotice(
+    `${noun}「${entry.data.title}」已加入待删除队列（共 ${state.pendingEntries.length} 项）。点击顶部“统一提交”后才会真正删除。`,
+    'info',
+  );
 }
 
 function renderPostsView(container: HTMLElement): void {
@@ -2426,7 +2827,7 @@ function renderPostsView(container: HTMLElement): void {
           el('p', {
             text:
               state.posts.length === 0
-                ? '点击“新建文章”，后台会创建 .mdx 文件并提交到 GitHub。'
+                ? '点击“新建文章”，后台会创建 .mdx 文件并加入待提交队列。'
                 : '调整搜索词或状态筛选后再试。',
           }),
         ),
@@ -2444,7 +2845,7 @@ function renderPostsView(container: HTMLElement): void {
         editButton.addEventListener('click', () => openPostEditor(entry));
         const deleteButton = actionButton('删除', 'danger', { small: true });
         deleteButton.addEventListener('click', () => {
-          void deleteContentEntry('post', entry);
+          deleteContentEntry('post', entry);
         });
         return el(
           'article',
@@ -2507,9 +2908,10 @@ function renderPostsView(container: HTMLElement): void {
       pageHeader(
         'WRITING / POSTS',
         '文章',
-        '新建、编辑、隐藏或删除文章。所有修改都直接提交到 GitHub，并由 Actions 自动部署。',
+        '新建、编辑、隐藏或删除文章。修改先加入待提交队列，可统一提交一次到 GitHub，并由 Actions 自动部署。',
         [newButton],
       ),
+      renderPendingPanel('post'),
       el(
         'div',
         { className: 'adm-filter-bar' },
@@ -2558,6 +2960,13 @@ function openNewProjectEditor(): void {
 }
 
 function openProjectEditor(entry: ContentEntry<ProjectData>): void {
+  const pending = findBatchPut(state.pendingEntries, 'project', entry.path);
+
+  if (pending) {
+    openPendingEntry(pending);
+    return;
+  }
+
   if (state.editor && !confirmDiscardEditor(state.editor)) {
     return;
   }
@@ -2585,7 +2994,6 @@ async function saveProjectEditor(): Promise<void> {
     throw new Error('项目编辑器状态已失效。');
   }
 
-  const app = requireAppState();
   const validated = validateProjectData(editor.data);
   editor.data = validated;
   let path: string;
@@ -2603,7 +3011,11 @@ async function saveProjectEditor(): Promise<void> {
       ]);
     }
 
-    assertSlugAvailable('project', slug);
+    const pendingPath = editor.pendingKey
+      ? state.pendingEntries.find((entry) => entry.key === editor.pendingKey)
+          ?.path ?? null
+      : null;
+    assertSlugAvailable('project', slug, pendingPath);
     editor.slug = slug;
     path = `${PROJECTS_DIRECTORY}/${slug}.mdx`;
   } else {
@@ -2650,27 +3062,17 @@ async function saveProjectEditor(): Promise<void> {
   }
 
   if (changes.length === 0) {
-    editor.dirty = false;
-    updateDirtyIndicators();
-    showNotice('没有检测到需要提交的修改。', 'info');
+    finishEditorWithoutChanges(editor);
     return;
   }
 
-  const verb =
-    editor.mode === 'new'
-      ? '新建'
-      : validated.draft
-        ? '保存草稿'
-        : '更新';
-  const result = await app.client.commit(
+  stageContentEditor(editor, {
+    path,
     changes,
-    `content(admin): ${verb}项目「${validated.title}」`,
-  );
-  handleCommitSuccess(
-    result,
-    `项目「${validated.title}」已${editor.mode === 'new' ? '创建' : '保存'}。GitHub Actions 完成后会自动上线。`,
-    'content',
-  );
+    title: validated.title,
+    draft: validated.draft,
+    noun: '项目',
+  });
 }
 
 function renderProjectEditor(
@@ -2721,7 +3123,7 @@ function renderProjectEditor(
         updateDirtyIndicators();
         renderActiveTab();
         showNotice(
-          '已从 GitHub 读取项目信息并填入表单；默认保存为草稿，请确认内容后点击“提交到 GitHub”。',
+          '已从 GitHub 读取项目信息并填入表单；默认保存为草稿，请确认内容后点击“加入待提交”。',
           'success',
         );
       });
@@ -3019,12 +3421,12 @@ function renderProjectEditor(
     title: editor.mode === 'new' ? '新建项目' : `编辑：${data.title || '未命名项目'}`,
     description:
       editor.mode === 'new'
-        ? '新项目默认保存为草稿，可填写完整案例后一次提交。'
+        ? '新项目默认保存为草稿；填写完整案例后加入待提交队列，最后统一提交。'
         : `文件：${editor.originalPath}`,
     backToList: closeEditor,
     saveAction: saveProjectEditor,
-    busyLabel: '正在原子提交项目…',
-    saveLabel: '保存项目',
+    busyLabel: '正在加入待提交队列…',
+    saveLabel: '加入待提交',
     form,
   });
 }
@@ -3081,7 +3483,7 @@ function renderProjectsView(container: HTMLElement): void {
         editButton.addEventListener('click', () => openProjectEditor(entry));
         const deleteButton = actionButton('删除', 'danger', { small: true });
         deleteButton.addEventListener('click', () => {
-          void deleteContentEntry('project', entry);
+          deleteContentEntry('project', entry);
         });
         return el(
           'article',
@@ -3146,9 +3548,10 @@ function renderProjectsView(container: HTMLElement): void {
       pageHeader(
         'WORKS / PROJECTS',
         '开源与项目',
-        '用同一套字段管理产品、开源仓库、实验与合作项目。修改后作品集会在 Actions 完成后热更新。',
+        '用同一套字段管理产品、开源仓库、实验与合作项目。修改先进入待提交队列，可统一提交一次后热更新。',
         [newButton],
       ),
+      renderPendingPanel('project'),
       el(
         'div',
         { className: 'adm-filter-bar' },
@@ -3193,6 +3596,17 @@ function openNewBookEditor(): void {
 }
 
 function openBookEditor(entry: ContentEntry<BookData>): void {
+  const pending = findBatchPut(state.pendingEntries, 'book', entry.path);
+
+  if (pending) {
+    openPendingEntry(pending);
+    return;
+  }
+
+  if (state.editor && !confirmDiscardEditor(state.editor)) {
+    return;
+  }
+
   discardContentStaging();
   state.editor = {
     kind: 'book',
@@ -3216,7 +3630,6 @@ async function saveBookEditor(): Promise<void> {
     throw new Error('书籍编辑器状态已失效。');
   }
 
-  const app = requireAppState();
   const validated = validateBookData(editor.data);
   let autoCoverNote = '';
 
@@ -3261,7 +3674,11 @@ async function saveBookEditor(): Promise<void> {
       ]);
     }
 
-    assertSlugAvailable('book', slug);
+    const pendingPath = editor.pendingKey
+      ? state.pendingEntries.find((entry) => entry.key === editor.pendingKey)
+          ?.path ?? null
+      : null;
+    assertSlugAvailable('book', slug, pendingPath);
     editor.slug = slug;
     path = `${BOOKS_DIRECTORY}/${slug}.mdx`;
   } else {
@@ -3321,27 +3738,18 @@ async function saveBookEditor(): Promise<void> {
   }
 
   if (changes.length === 0) {
-    editor.dirty = false;
-    updateDirtyIndicators();
-    showNotice('没有检测到需要提交的修改。', 'info');
+    finishEditorWithoutChanges(editor);
     return;
   }
 
-  const verb =
-    editor.mode === 'new'
-      ? '新建'
-      : validated.draft
-        ? '保存草稿'
-        : '更新';
-  const result = await app.client.commit(
+  stageContentEditor(editor, {
+    path,
     changes,
-    `content(admin): ${verb}书籍「${validated.title}」`,
-  );
-  handleCommitSuccess(
-    result,
-    `书籍「${validated.title}」已${editor.mode === 'new' ? '创建' : '保存'}。内容与页面会在 GitHub Actions 完成后上线。${autoCoverNote}`,
-    'content',
-  );
+    title: validated.title,
+    draft: validated.draft,
+    noun: '书籍',
+    note: autoCoverNote,
+  });
 }
 
 function renderBookEditor(
@@ -3564,12 +3972,12 @@ function renderBookEditor(
         );
       } else if (generatedCoverName) {
         showNotice(
-          `已选择「${file.name}」，并自动截取 PDF 第一页作为封面；保存时会一次提交。`,
+          `已选择「${file.name}」，并自动截取 PDF 第一页作为封面；加入待提交后，统一提交时会上传。`,
           'success',
         );
       } else {
         showNotice(
-          `已选择「${file.name}」，保留当前自定义封面；保存时会一次提交。`,
+          `已选择「${file.name}」，保留当前自定义封面；加入待提交后，统一提交时会上传。`,
           'success',
         );
       }
@@ -3732,12 +4140,12 @@ function renderBookEditor(
     title: editor.mode === 'new' ? '新建书籍' : `编辑：${data.title || '未命名书籍'}`,
     description:
       editor.mode === 'new'
-        ? '仅书籍名称必填；其余字段均可留空。上传 PDF 时若未指定封面，会自动截取第一页。'
+        ? '仅书籍名称必填；其余字段均可留空。上传 PDF 时若未指定封面，会自动截取第一页；先加入待提交队列，最后统一提交。'
         : `文件：${editor.originalPath}`,
     backToList: closeEditor,
     saveAction: saveBookEditor,
-    busyLabel: '正在原子提交书籍、PDF 与封面…',
-    saveLabel: '保存书籍',
+    busyLabel: '正在加入待提交队列…',
+    saveLabel: '加入待提交',
     form,
   });
 }
@@ -3796,7 +4204,7 @@ function renderBooksView(container: HTMLElement): void {
         editButton.addEventListener('click', () => openBookEditor(entry));
         const deleteButton = actionButton('删除', 'danger', { small: true });
         deleteButton.addEventListener('click', () => {
-          void deleteContentEntry('book', entry);
+          deleteContentEntry('book', entry);
         });
         return el(
           'article',
@@ -3874,9 +4282,10 @@ function renderBooksView(container: HTMLElement): void {
       pageHeader(
         'BOOKS / PDF LIBRARY',
         '书籍',
-        '上传 PDF、维护书籍介绍与封面；发布后会自动进入前台书架并提供在线阅读。',
+        '上传 PDF、维护书籍介绍与封面。修改先进入待提交队列，可统一提交一次后发布到书架。',
         [newButton],
       ),
+      renderPendingPanel('book'),
       el(
         'div',
         { className: 'adm-filter-bar' },

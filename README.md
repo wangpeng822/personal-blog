@@ -6,7 +6,7 @@
 
 - Astro 7 静态输出，默认不加载多余客户端脚本
 - 静态内容工作台 `/admin/`：Fine-grained GitHub 令牌仅驻留内存，一次管理个人资料、关于页、文章、开源项目、书籍、PDF、封面与头像
-- GitHub Git Data API 原子提交：单次保存只产生一个可回滚 commit，带路径白名单、文件 SHA 冲突检测与重复提交防护
+- GitHub Git Data API 原子提交：内容修改先在后台内存中批量暂存，一次“统一提交”只产生一个可回滚 commit，带路径白名单、文件 SHA 冲突检测与重复提交防护
 - 后台生产 CSP、`noindex`、robots 禁止抓取、iframe 防嵌入，以及图片/PDF 文件魔数校验（拒绝 SVG 与伪装文件）
 - Markdown / MDX 内容集合与 Zod Schema 校验
 - 文章分页、标签索引与标签文章页
@@ -86,15 +86,17 @@ npm run dev
 
 1. 先通过本地 Git 把当前完整代码推送到 GitHub，并开启 GitHub Pages Actions 部署。
 2. 创建 Fine-grained token：只选择本博客仓库，仓库权限只给 **Contents: Read and write**（`Metadata: Read` 会自动附带），并设置较短有效期。
-3. 打开线上 `/admin/`，填写令牌、仓库（默认 `wangpeng822/personal-blog`）和分支（默认 `main`）。
-4. 保存后等待 GitHub Actions 完成，通常 1–3 分钟自动上线。
+3. 打开线上 `/admin/`，填写令牌、仓库（默认已填入本项目的 GitHub 仓库）和分支（默认 `main`）。
+4. 个人资料页点击保存后立即提交；文章、项目与书籍在编辑器中点击“加入待提交”，可多次修改并覆盖同一项，完成后点击顶部“统一提交 N 项”，一次生成一个 commit。
+5. 等待 GitHub Actions 完成，通常 1–3 分钟自动上线。
 
 安全要点：
 
 - 令牌只保存在页面内存，不写入 `localStorage`、`sessionStorage`、Cookie、网址或日志；刷新、关闭页面或退出即失效。
 - 不接入第三方脚本或 CDN；生产后台通过 CSP 只允许连接 `https://api.github.com`。
 - 只允许写入资料、关于页、文章、项目、书籍、图片与指定 PDF 目录；不能修改工作流或源码配置。
-- 每次保存重新读取分支并检查目标文件 SHA；外部已修改同一文件时会中止并提示刷新，不静默覆盖。
+- 每次个人资料保存或内容统一提交都会重新读取分支并检查目标文件 SHA；外部已修改同一文件时会中止并提示刷新，不静默覆盖。
+- 内容待提交队列只存在于当前页面内存，刷新、关闭或退出会丢弃；统一提交失败时队列会保留，便于修正后重试。
 - 后台页面不进入 sitemap 和搜索引擎索引，但 `noindex` 不是访问控制；访问控制来自 GitHub 令牌。
 - 建议使用短有效期令牌并定期撤销轮换；不要使用经典 token 或高权限 token。
 

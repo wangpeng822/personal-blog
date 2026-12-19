@@ -1016,6 +1016,88 @@
   min-width: 0;
 }
 
+.adm-batch-panel {
+  display: grid;
+  gap: 0.85rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid color-mix(in srgb, var(--color-blue) 22%, var(--color-line));
+  border-radius: 1.3rem;
+  background: linear-gradient(
+    135deg,
+    rgba(37, 81, 255, 0.07),
+    rgba(217, 255, 87, 0.16)
+  );
+  box-shadow: 0 12px 30px rgba(18, 20, 28, 0.04);
+}
+
+.adm-batch-panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.adm-batch-panel__head h2 {
+  margin: 0.18rem 0 0.25rem;
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+}
+
+.adm-batch-panel__head p:last-child {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.7rem;
+  line-height: 1.65;
+}
+
+.adm-batch-list {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.adm-batch-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.72rem 0.8rem;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.adm-batch-item__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.adm-batch-item__main strong {
+  font-size: 0.78rem;
+  font-weight: 850;
+}
+
+.adm-batch-item__main code {
+  max-width: 100%;
+  padding: 0.2rem 0.42rem;
+  border-radius: 0.42rem;
+  background: #efeee9;
+  color: #545861;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  overflow-wrap: anywhere;
+}
+
+.adm-batch-item__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.4rem;
+}
+
 .adm-entry-list {
   display: grid;
   gap: 0.8rem;
@@ -1550,6 +1632,17 @@
     flex-direction: column;
   }
 
+  .adm-batch-panel__head,
+  .adm-batch-item {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .adm-batch-item__actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
   .adm-entry-card__actions {
     justify-content: flex-end;
   }
@@ -1622,6 +1715,10 @@
   }
 
   .adm-entry-card__actions .adm-btn {
+    flex: 1;
+  }
+
+  .adm-batch-item__actions .adm-btn {
     flex: 1;
   }
 }
